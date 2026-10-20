@@ -3,6 +3,12 @@ package com.devminton.club.ui.profile
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.LazyGridItemSpanScope
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -14,8 +20,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -91,7 +95,8 @@ import com.devminton.club.ui.theme.Win
 fun ProfileScreen(
     data: ClubData,
     playerId: String,
-    onBack: () -> Unit,
+    /** Null when shown as the detail pane next to the member list. */
+    onBack: (() -> Unit)?,
     onPlayer: (String) -> Unit,
     onChallenge: (String) -> Unit,
     onEdit: (name: String, nickname: String, style: String, racket: String) -> Unit,
@@ -132,129 +137,136 @@ fun ProfileScreen(
         )
     }
 
-    LazyColumn(
-        Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        item {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Quay lại", tint = OnSurface) }
-                Text("Hồ sơ thành viên", style = DmType.headlineSm, color = OnSurface, modifier = Modifier.weight(1f))
-                IconButton(onClick = { editing = true }) { Icon(Icons.Outlined.Edit, "Sửa thông tin", tint = OnSurface) }
-                IconButton(onClick = { deleting = true }) { Icon(Icons.Outlined.Delete, "Xóa thành viên", tint = Loss) }
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        // Cards pair up in two columns when the pane is wide (tablets); headers span the full row.
+        LazyVerticalGrid(
+            GridCells.Fixed(if (maxWidth >= 640.dp) 2 else 1),
+            Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            item(span = fullSpan) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (onBack != null) IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Quay lại", tint = OnSurface) }
+                    Text("Hồ sơ thành viên", style = DmType.headlineSm, color = OnSurface, modifier = Modifier.weight(1f))
+                    IconButton(onClick = { editing = true }) { Icon(Icons.Outlined.Edit, "Sửa thông tin", tint = OnSurface) }
+                    IconButton(onClick = { deleting = true }) { Icon(Icons.Outlined.Delete, "Xóa thành viên", tint = Loss) }
+                }
             }
-        }
-        item {
-            DmCard(Modifier.fillMaxWidth(), border = tierColor(tier).copy(alpha = 0.4f), contentPadding = 20.dp) {
-                Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Avatar(player, size = 104.dp)
-                    Spacer(Modifier.height(8.dp))
-                    MonoChip("Hạng #${data.overallRank(playerId)} CLB", color = tierColor(tier), filled = true)
-                    Spacer(Modifier.height(8.dp))
-                    Text(player.name, style = DmType.headlineXl, color = OnSurface)
-                    if (player.nickname.isNotBlank()) MonoChip(player.nickname, color = Cyan)
-                    Spacer(Modifier.height(12.dp))
-                    Row(
-                        Modifier.clip(RoundedCornerShape(10.dp)).border(1.dp, tierColor(tier), RoundedCornerShape(10.dp))
-                            .padding(horizontal = 14.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(Icons.Outlined.Diamond, null, tint = tierColor(tier), modifier = Modifier.size(20.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Column {
-                            Text(tier.label.uppercase(), style = DmType.badge, color = tierColor(tier))
-                            Text("${player.elo} ELO", style = DmType.telemetry, color = OnSurface)
+            item(span = fullSpan) {
+                DmCard(Modifier.fillMaxWidth(), border = tierColor(tier).copy(alpha = 0.4f), contentPadding = 20.dp) {
+                    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Avatar(player, size = 104.dp)
+                        Spacer(Modifier.height(8.dp))
+                        MonoChip("Hạng #${data.overallRank(playerId)} CLB", color = tierColor(tier), filled = true)
+                        Spacer(Modifier.height(8.dp))
+                        Text(player.name, style = DmType.headlineXl, color = OnSurface)
+                        if (player.nickname.isNotBlank()) MonoChip(player.nickname, color = Cyan)
+                        Spacer(Modifier.height(12.dp))
+                        Row(
+                            Modifier.clip(RoundedCornerShape(10.dp)).border(1.dp, tierColor(tier), RoundedCornerShape(10.dp))
+                                .padding(horizontal = 14.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(Icons.Outlined.Diamond, null, tint = tierColor(tier), modifier = Modifier.size(20.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Column {
+                                Text(tier.label.uppercase(), style = DmType.badge, color = tierColor(tier))
+                                Text("${player.elo} ELO", style = DmType.telemetry, color = OnSurface)
+                            }
+                        }
+                        if (player.style.isNotBlank()) InfoLine("Lối chơi", player.style)
+                        if (player.racket.isNotBlank()) InfoLine("Vợt yêu thích", player.racket)
+                    }
+                }
+            }
+            item(span = fullSpan) { SectionHeader(Icons.Outlined.BarChart, "Chỉ số thể thao cốt lõi") }
+            item {
+                DmCard(Modifier.fillMaxWidth()) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Label("Tỉ lệ thắng", modifier = Modifier.weight(1f))
+                        MonoChip("${stats.played} trận", color = Cyan)
+                    }
+                    Row(verticalAlignment = Alignment.Bottom) {
+                        Text(percent(stats.winRate), style = DmType.headlineXl, color = OnSurface, modifier = Modifier.weight(1f))
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text("${stats.wins} THẮNG", style = DmType.telemetry, color = Volt)
+                            Text("${stats.losses} THUA", style = DmType.telemetry, color = TextMuted)
                         }
                     }
-                    if (player.style.isNotBlank()) InfoLine("Lối chơi", player.style)
-                    if (player.racket.isNotBlank()) InfoLine("Vợt yêu thích", player.racket)
-                }
-            }
-        }
-        item { SectionHeader(Icons.Outlined.BarChart, "Chỉ số thể thao cốt lõi") }
-        item {
-            DmCard(Modifier.fillMaxWidth()) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Label("Tỉ lệ thắng", modifier = Modifier.weight(1f))
-                    MonoChip("${stats.played} trận", color = Cyan)
-                }
-                Row(verticalAlignment = Alignment.Bottom) {
-                    Text(percent(stats.winRate), style = DmType.headlineXl, color = OnSurface, modifier = Modifier.weight(1f))
-                    Column(horizontalAlignment = Alignment.End) {
-                        Text("${stats.wins} THẮNG", style = DmType.telemetry, color = Volt)
-                        Text("${stats.losses} THUA", style = DmType.telemetry, color = TextMuted)
-                    }
-                }
-                Spacer(Modifier.height(8.dp))
-                LinearProgressIndicator(
-                    progress = { stats.winRate }, color = Volt, trackColor = SurfaceHigh, strokeCap = StrokeCap.Round,
-                    modifier = Modifier.fillMaxWidth().height(8.dp),
-                )
-            }
-        }
-        item {
-            DmCard(Modifier.fillMaxWidth()) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Label("Phong độ gần đây", modifier = Modifier.weight(1f))
-                    if (stats.streak >= 3) MonoChip("Phong độ cao", color = Peach)
-                }
-                Spacer(Modifier.height(6.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        "${kotlin.math.abs(stats.streak)}", style = DmType.headlineXl,
-                        color = if (stats.streak >= 0) Win else Loss,
+                    Spacer(Modifier.height(8.dp))
+                    LinearProgressIndicator(
+                        progress = { stats.winRate }, color = Volt, trackColor = SurfaceHigh, strokeCap = StrokeCap.Round,
+                        modifier = Modifier.fillMaxWidth().height(8.dp),
                     )
-                    Spacer(Modifier.width(6.dp))
-                    Text(if (stats.streak >= 0) "trận thắng liên tiếp" else "trận thua liên tiếp", style = DmType.bodyMd, color = TextMuted)
                 }
-                Text("Kỷ lục chuỗi thắng: ${stats.bestStreak} trận", style = DmType.bodySm, color = TextMuted)
-                Spacer(Modifier.height(10.dp))
-                FormStrip(stats.form)
             }
-        }
-        item {
-            DmCard(Modifier.fillMaxWidth()) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Label("Điểm Elo tích lũy", modifier = Modifier.weight(1f))
-                    EloDelta(history.last() - history.first(), DmType.badge, showIcon = true)
+            item {
+                DmCard(Modifier.fillMaxWidth()) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Label("Phong độ gần đây", modifier = Modifier.weight(1f))
+                        if (stats.streak >= 3) MonoChip("Phong độ cao", color = Peach)
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            "${kotlin.math.abs(stats.streak)}", style = DmType.headlineXl,
+                            color = if (stats.streak >= 0) Win else Loss,
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(if (stats.streak >= 0) "trận thắng liên tiếp" else "trận thua liên tiếp", style = DmType.bodyMd, color = TextMuted)
+                    }
+                    Text("Kỷ lục chuỗi thắng: ${stats.bestStreak} trận", style = DmType.bodySm, color = TextMuted)
+                    Spacer(Modifier.height(10.dp))
+                    FormStrip(stats.form)
                 }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("${player.elo}", style = DmType.headlineXl, color = OnSurface)
-                    Spacer(Modifier.width(12.dp))
-                    Sparkline(history, Modifier.weight(1f).height(56.dp))
-                }
-                Text("Biểu đồ ${history.size - 1} trận gần nhất · khởi điểm ${history.first()} Elo", style = DmType.bodySm, color = TextMuted)
             }
-        }
-        item { SectionHeader(Icons.Outlined.SportsTennis, "Phân loại thể thức") }
-        item { ModeCard(Icons.Outlined.Person, "Đánh Đơn", data.overallRank(playerId, MatchMode.SINGLES), player.eloSingles, singles.played, singles.wins, singles.winRate) }
-        item { ModeCard(Icons.Outlined.People, "Đánh Đôi", data.overallRank(playerId, MatchMode.DOUBLES), player.eloDoubles, doubles.played, doubles.wins, doubles.winRate) }
+            item(span = fullSpan) {
+                DmCard(Modifier.fillMaxWidth()) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Label("Điểm Elo tích lũy", modifier = Modifier.weight(1f))
+                        EloDelta(history.last() - history.first(), DmType.badge, showIcon = true)
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("${player.elo}", style = DmType.headlineXl, color = OnSurface)
+                        Spacer(Modifier.width(12.dp))
+                        Sparkline(history, Modifier.weight(1f).height(56.dp))
+                    }
+                    Text("Biểu đồ ${history.size - 1} trận gần nhất · khởi điểm ${history.first()} Elo", style = DmType.bodySm, color = TextMuted)
+                }
+            }
+            item(span = fullSpan) { SectionHeader(Icons.Outlined.SportsTennis, "Phân loại thể thức") }
+            item { ModeCard(Icons.Outlined.Person, "Đánh Đơn", data.overallRank(playerId, MatchMode.SINGLES), player.eloSingles, singles.played, singles.wins, singles.winRate) }
+            item { ModeCard(Icons.Outlined.People, "Đánh Đôi", data.overallRank(playerId, MatchMode.DOUBLES), player.eloDoubles, doubles.played, doubles.wins, doubles.winRate) }
 
-        item { SectionHeader(Icons.Outlined.SportsKabaddi, "Đối đầu & ghép đôi") }
-        item {
-            if (partner != null) RelationCard(data, partner, Icons.Outlined.Favorite, "Đồng đội ăn ý nhất", Volt, onPlayer)
-            else Text("Chưa có trận đôi nào.", style = DmType.bodyMd, color = TextMuted)
-        }
-        items(rivals) { RelationCard(data, it, Icons.Outlined.Bolt, "Đối thủ · ${it.played} lần chạm trán", Cyan, onPlayer, headToHead = true) }
+            item(span = fullSpan) { SectionHeader(Icons.Outlined.SportsKabaddi, "Đối đầu & ghép đôi") }
+            item {
+                if (partner != null) RelationCard(data, partner, Icons.Outlined.Favorite, "Đồng đội ăn ý nhất", Volt, onPlayer)
+                else Text("Chưa có trận đôi nào.", style = DmType.bodyMd, color = TextMuted)
+            }
+            items(rivals) { RelationCard(data, it, Icons.Outlined.Bolt, "Đối thủ · ${it.played} lần chạm trán", Cyan, onPlayer, headToHead = true) }
 
-        item { SectionHeader(Icons.Outlined.History, "Lịch sử trận gần nhất") }
-        if (recent.isEmpty()) item { Text("Chưa thi đấu trận nào.", style = DmType.bodyMd, color = TextMuted) }
-        items(recent, key = { it.id }) { RecentMatch(data, playerId, it) }
-        item {
-            Button(
-                onClick = { onChallenge(playerId) },
-                modifier = Modifier.fillMaxWidth().height(56.dp),
-                shape = RoundedCornerShape(16.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = Volt, contentColor = OnVolt),
-            ) {
-                Icon(Icons.Outlined.SportsTennis, null)
-                Spacer(Modifier.width(8.dp))
-                Text("Thách đấu (Challenge)", style = DmType.headlineSm)
+            item(span = fullSpan) { SectionHeader(Icons.Outlined.History, "Lịch sử trận gần nhất") }
+            if (recent.isEmpty()) item(span = fullSpan) { Text("Chưa thi đấu trận nào.", style = DmType.bodyMd, color = TextMuted) }
+            items(recent, key = { it.id }) { RecentMatch(data, playerId, it) }
+            item(span = fullSpan) {
+                Button(
+                    onClick = { onChallenge(playerId) },
+                    modifier = Modifier.fillMaxWidth().height(56.dp),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Volt, contentColor = OnVolt),
+                ) {
+                    Icon(Icons.Outlined.SportsTennis, null)
+                    Spacer(Modifier.width(8.dp))
+                    Text("Thách đấu", style = DmType.headlineSm)
+                }
             }
         }
     }
 }
+
+private val fullSpan: LazyGridItemSpanScope.() -> GridItemSpan = { GridItemSpan(maxLineSpan) }
 
 @Composable
 private fun InfoLine(label: String, value: String) {

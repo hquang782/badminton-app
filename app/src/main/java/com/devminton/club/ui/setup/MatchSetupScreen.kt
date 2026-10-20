@@ -4,6 +4,15 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import com.devminton.club.ui.components.isWide
+import com.devminton.club.data.Player
+import androidx.compose.material3.VerticalDivider
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -34,6 +43,8 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.toMutableStateList
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -78,7 +89,9 @@ fun MatchSetupScreen(
     var court by rememberSaveable { mutableStateOf(1) }
     var bestOf by rememberSaveable { mutableStateOf(3) }
     // Slots: A1, A2, B1, B2 (singles uses A1 and B1 only).
-    val slots = remember { mutableStateListOf<String?>(null, null, null, null) }
+    val slots = rememberSaveable(saver = listSaver(save = { it.toList() }, restore = { it.toMutableStateList() })) {
+        mutableStateListOf<String?>(null, null, null, null)
+    }
     LaunchedEffect(preselect) { if (preselect != null && preselect !in slots) slots[0] = preselect }
     // Free slots held by members deleted since they were picked.
     LaunchedEffect(data) { slots.indices.forEach { if (slots[it]?.let(data::player) == null) slots[it] = null } }
@@ -93,122 +106,190 @@ fun MatchSetupScreen(
     val teamA = usedSlots.filter { it < 2 }.mapNotNull { slots[it] }
     val teamB = usedSlots.filter { it >= 2 }.mapNotNull { slots[it] }
 
+    val players = data.players.sortedByDescending { it.rating(mode) }
+    val onMode: (MatchMode) -> Unit = {
+        mode = it
+        if (it == MatchMode.SINGLES) { slots[1] = null; slots[3] = null }
+    }
+    val shuffle = {
+        val pool = data.players.map { it.id }.shuffled()
+        usedSlots.forEachIndexed { i, s -> slots[s] = pool.getOrNull(i) }
+    }
+    val start = {
+        onStart(MatchConfig(mode, kind, court, teamA, teamB, bestOf))
+        for (i in slots.indices) slots[i] = null
+    }
+
+    if (isWide()) {
+        Row(Modifier.fillMaxSize()) {
+            Column(Modifier.weight(0.38f).fillMaxHeight()) {
+                Column(
+                    Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Title()
+                    if (live != null) LiveCard(data, live, onResume)
+                    Options(mode, onMode, kind, { kind = it }, bestOf, { bestOf = it }, court, { court = it })
+                    Teams(data, teamA, teamB, ready, kind, mode)
+                }
+                StartButton(ready, start)
+            }
+            VerticalDivider(color = Stroke)
+            Column(Modifier.weight(0.62f).fillMaxHeight().background(SurfaceContainer).padding(start = 20.dp, end = 20.dp, top = 12.dp)) {
+                PickHeader(shuffle)
+                LazyVerticalGrid(
+                    GridCells.Adaptive(240.dp),
+                    Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(bottom = 20.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    items(players, key = { it.id }) { p -> PlayerRow(p, slots.indexOf(p.id), mode) { toggle(p.id) } }
+                }
+            }
+        }
+        return
+    }
+
     Column(Modifier.fillMaxSize()) {
         LazyColumn(
             Modifier.weight(1f),
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            item {
-                Text("Tạo trận đấu", style = DmType.headlineXl, color = OnSurface)
-                Text("Chọn thể thức, sân và người chơi", style = DmType.bodyMd, color = TextMuted)
-            }
-            if (live != null) {
-                item {
-                    DmCard(Modifier.fillMaxWidth(), border = Volt.copy(alpha = 0.5f), onClick = onResume) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) {
-                                MonoChip("Đang diễn ra · Sân ${live.state.config.court}")
-                                Spacer(Modifier.height(6.dp))
-                                Text(
-                                    "${data.names(live.state.config.teamA)}  ${live.state.a} - ${live.state.b}  ${data.names(live.state.config.teamB)}",
-                                    style = DmType.bodyLg, color = OnSurface,
-                                )
-                            }
-                            Icon(Icons.Outlined.PlayArrow, null, tint = Volt)
-                        }
-                    }
-                }
-            }
-            item {
-                Label("Thể thức")
-                Spacer(Modifier.height(6.dp))
-                Segmented(MatchMode.entries, mode, { "${it.label} ${it.code}" }, {
-                    mode = it
-                    if (it == MatchMode.SINGLES) { slots[1] = null; slots[3] = null }
-                }, Modifier.fillMaxWidth())
-                Spacer(Modifier.height(12.dp))
-                Label("Loại trận")
-                Spacer(Modifier.height(6.dp))
-                Segmented(MatchKind.entries, kind, { it.label }, { kind = it }, Modifier.fillMaxWidth())
-                Spacer(Modifier.height(12.dp))
-                Label("Số set")
-                Spacer(Modifier.height(6.dp))
-                Segmented(listOf(1, 3, 5), bestOf, { if (it == 1) "1 set" else "Bo$it" }, { bestOf = it }, Modifier.fillMaxWidth())
-                Text(
-                    (if (bestOf == 1) "1 set duy nhất" else "Best of $bestOf · thắng ${bestOf / 2 + 1} set") +
-                        if (kind.rated) " · tính điểm Elo" else " · giao hữu, không tính Elo",
-                    style = DmType.bodySm, color = TextMuted, modifier = Modifier.padding(top = 6.dp),
-                )
-                Spacer(Modifier.height(12.dp))
-                Label("Sân số")
-                Spacer(Modifier.height(6.dp))
-                Segmented((1..6).toList(), court, { "%02d".format(it) }, { court = it }, Modifier.fillMaxWidth())
-            }
-            item {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    TeamSlotCard("Đội A", Volt, teamA, data, Modifier.weight(1f))
-                    Text("VS", style = DmType.telemetry, color = TextMuted)
-                    TeamSlotCard("Đội B", Cyan, teamB, data, Modifier.weight(1f))
-                }
-                if (ready && kind.rated) {
-                    val pa = Elo.expected(teamA.map { data.player(it)!!.rating(mode).toDouble() }.average(), teamB.map { data.player(it)!!.rating(mode).toDouble() }.average())
-                    Text(
-                        "Dự đoán: Đội A ${percent(pa.toFloat())} · Đội B ${percent(1 - pa.toFloat())}",
-                        style = DmType.telemetry, color = TextMuted, modifier = Modifier.padding(top = 8.dp),
-                    )
-                }
-            }
-            item {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Label("Chọn người chơi", modifier = Modifier.weight(1f))
-                    TextButton(onClick = {
-                        val pool = data.players.map { it.id }.shuffled()
-                        usedSlots.forEachIndexed { i, s -> slots[s] = pool.getOrNull(i) }
-                    }) {
-                        Icon(Icons.Outlined.Shuffle, null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("Ngẫu nhiên", style = DmType.telemetry)
-                    }
-                }
-            }
-            items(data.players.sortedByDescending { it.rating(mode) }, key = { it.id }) { p ->
-                val at = slots.indexOf(p.id)
-                val color = when { at < 0 -> Stroke; at < 2 -> Volt; else -> Cyan }
-                Row(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
-                        .background(if (at >= 0) color.copy(alpha = 0.08f) else SurfaceLow)
-                        .border(1.dp, color.copy(alpha = if (at >= 0) 0.6f else 1f), RoundedCornerShape(12.dp))
-                        .clickable { toggle(p.id) }
-                        .padding(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Avatar(p, size = 36.dp)
-                    Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(p.name, style = DmType.bodyLg, color = OnSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text("${p.rating(mode)} Elo ${mode.label.lowercase()}", style = DmType.badge, color = TextMuted)
-                    }
-                    if (at >= 0) MonoChip(if (at < 2) "Đội A" else "Đội B", color = color)
-                }
-            }
+            item { Title() }
+            if (live != null) item { LiveCard(data, live, onResume) }
+            item { Options(mode, onMode, kind, { kind = it }, bestOf, { bestOf = it }, court, { court = it }) }
+            item { Teams(data, teamA, teamB, ready, kind, mode) }
+            item { PickHeader(shuffle) }
+            items(players, key = { it.id }) { p -> PlayerRow(p, slots.indexOf(p.id), mode) { toggle(p.id) } }
         }
         // Pinned so it stays reachable however long the roster is.
-        Box(Modifier.fillMaxWidth().background(Canvas).padding(horizontal = 16.dp, vertical = 10.dp)) {
-            Button(
-                onClick = {
-                    onStart(MatchConfig(mode, kind, court, teamA, teamB, bestOf))
-                    for (i in slots.indices) slots[i] = null
-                },
-                enabled = ready,
-                modifier = Modifier.fillMaxWidth().height(60.dp),
-                shape = RoundedCornerShape(16.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = Volt, contentColor = OnVolt, disabledContainerColor = SurfaceContainer),
-            ) {
-                Icon(Icons.Outlined.SportsTennis, null)
-                Spacer(Modifier.width(8.dp))
-                Text(if (ready) "BẮT ĐẦU TRẬN ĐẤU" else "Chọn đủ người chơi", style = DmType.headlineSm)
+        StartButton(ready, start)
+    }
+}
+
+@Composable
+private fun Title() {
+    Column {
+        Text("Tạo trận đấu", style = DmType.headlineXl, color = OnSurface)
+        Text("Chọn thể thức, sân và người chơi", style = DmType.bodyMd, color = TextMuted)
+    }
+}
+
+@Composable
+private fun LiveCard(data: ClubData, live: LiveUi, onResume: () -> Unit) {
+    DmCard(Modifier.fillMaxWidth(), border = Volt.copy(alpha = 0.5f), onClick = onResume) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                MonoChip("Đang diễn ra · Sân ${live.state.config.court}")
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "${data.names(live.state.config.teamA)}  ${live.state.a} - ${live.state.b}  ${data.names(live.state.config.teamB)}",
+                    style = DmType.bodyLg, color = OnSurface,
+                )
             }
+            Icon(Icons.Outlined.PlayArrow, null, tint = Volt)
+        }
+    }
+}
+
+@Composable
+private fun Options(
+    mode: MatchMode, onMode: (MatchMode) -> Unit,
+    kind: MatchKind, onKind: (MatchKind) -> Unit,
+    bestOf: Int, onBestOf: (Int) -> Unit,
+    court: Int, onCourt: (Int) -> Unit,
+) {
+    Column {
+        Label("Thể thức")
+        Spacer(Modifier.height(6.dp))
+        Segmented(MatchMode.entries, mode, { "${it.label} ${it.code}" }, onMode, Modifier.fillMaxWidth())
+        Spacer(Modifier.height(12.dp))
+        Label("Loại trận")
+        Spacer(Modifier.height(6.dp))
+        Segmented(MatchKind.entries, kind, { it.label }, onKind, Modifier.fillMaxWidth())
+        Spacer(Modifier.height(12.dp))
+        Label("Số set")
+        Spacer(Modifier.height(6.dp))
+        Segmented(listOf(1, 3, 5), bestOf, { if (it == 1) "1 set" else "Bo$it" }, onBestOf, Modifier.fillMaxWidth())
+        Text(
+            (if (bestOf == 1) "1 set duy nhất" else "Best of $bestOf · thắng ${bestOf / 2 + 1} set") +
+                if (kind.rated) " · tính điểm Elo" else " · giao hữu, không tính Elo",
+            style = DmType.bodySm, color = TextMuted, modifier = Modifier.padding(top = 6.dp),
+        )
+        Spacer(Modifier.height(12.dp))
+        Label("Sân số")
+        Spacer(Modifier.height(6.dp))
+        Segmented((1..6).toList(), court, { "%02d".format(it) }, onCourt, Modifier.fillMaxWidth())
+    }
+}
+
+@Composable
+private fun Teams(data: ClubData, teamA: List<String>, teamB: List<String>, ready: Boolean, kind: MatchKind, mode: MatchMode) {
+    Column {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            TeamSlotCard("Đội A", Volt, teamA, data, Modifier.weight(1f))
+            Text("VS", style = DmType.telemetry, color = TextMuted)
+            TeamSlotCard("Đội B", Cyan, teamB, data, Modifier.weight(1f))
+        }
+        if (ready && kind.rated) {
+            val pa = Elo.expected(teamA.map { data.player(it)!!.rating(mode).toDouble() }.average(), teamB.map { data.player(it)!!.rating(mode).toDouble() }.average())
+            Text(
+                "Dự đoán: Đội A ${percent(pa.toFloat())} · Đội B ${percent(1 - pa.toFloat())}",
+                style = DmType.telemetry, color = TextMuted, modifier = Modifier.padding(top = 8.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun PickHeader(onShuffle: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Label("Chọn người chơi", modifier = Modifier.weight(1f))
+        TextButton(onClick = onShuffle) {
+            Icon(Icons.Outlined.Shuffle, null, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(4.dp))
+            Text("Ngẫu nhiên", style = DmType.telemetry)
+        }
+    }
+}
+
+/** [at] is the player's slot index (A1, A2, B1, B2) or -1 when not picked. */
+@Composable
+private fun PlayerRow(p: Player, at: Int, mode: MatchMode, onClick: () -> Unit) {
+    val color = when { at < 0 -> Stroke; at < 2 -> Volt; else -> Cyan }
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+            .background(if (at >= 0) color.copy(alpha = 0.08f) else SurfaceLow)
+            .border(1.dp, color.copy(alpha = if (at >= 0) 0.6f else 1f), RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick)
+            .padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Avatar(p, size = 36.dp)
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(p.name, style = DmType.bodyLg, color = OnSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text("${p.rating(mode)} Elo ${mode.label.lowercase()}", style = DmType.badge, color = TextMuted)
+        }
+        if (at >= 0) MonoChip(if (at < 2) "Đội A" else "Đội B", color = color)
+    }
+}
+
+@Composable
+private fun StartButton(ready: Boolean, onClick: () -> Unit) {
+    Box(Modifier.fillMaxWidth().background(Canvas).padding(horizontal = 16.dp, vertical = 10.dp)) {
+        Button(
+            onClick = onClick,
+            enabled = ready,
+            modifier = Modifier.fillMaxWidth().height(60.dp),
+            shape = RoundedCornerShape(16.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = Volt, contentColor = OnVolt, disabledContainerColor = SurfaceContainer),
+        ) {
+            Icon(Icons.Outlined.SportsTennis, null)
+            Spacer(Modifier.width(8.dp))
+            Text(if (ready) "BẮT ĐẦU TRẬN ĐẤU" else "Chọn đủ người chơi", style = DmType.headlineSm)
         }
     }
 }

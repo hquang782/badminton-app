@@ -1,6 +1,23 @@
 package com.devminton.club
 
 import android.os.Bundle
+import android.content.pm.ActivityInfo
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.NavigationRailItemDefaults
+import androidx.compose.material3.VerticalDivider
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.devminton.club.data.ClubData
+import com.devminton.club.ui.components.TABLET_MIN_SW_DP
+import com.devminton.club.ui.components.isTablet
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
@@ -58,6 +75,10 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Phones stay portrait; tablets may rotate and get the landscape layouts.
+        if (resources.configuration.smallestScreenWidthDp < TABLET_MIN_SW_DP) {
+            requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        }
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.light(Canvas.toArgb(), Canvas.toArgb()),
             navigationBarStyle = SystemBarStyle.light(SurfaceLowest.toArgb(), SurfaceLowest.toArgb()),
@@ -87,98 +108,152 @@ private fun App(vm: MainViewModel) {
 
     fun openProfile(id: String) = nav.navigate("profile/$id")
 
+    val tablet = isTablet()
+
     Scaffold(
         containerColor = Canvas,
-        bottomBar = { if (showBar) BottomBar(nav, route) },
+        bottomBar = { if (showBar && !tablet) BottomBar(nav, route) },
     ) { padding ->
-        NavHost(
-            nav, startDestination = Tab.HOME.route,
-            modifier = Modifier.fillMaxSize().padding(bottom = padding.calculateBottomPadding())
-                .then(if (showBar) Modifier.statusBarsPadding() else Modifier),
-        ) {
-            composable(Tab.HOME.route) {
-                HomeScreen(
-                    data, live,
-                    onNewMatch = { mode -> nav.navigate(if (mode == null) Tab.MATCH.route else Tab.MATCH.route + "?m=${mode.name}") },
-                    onResume = { nav.navigate("live") },
-                    onPlayer = ::openProfile,
-                )
-            }
-            composable(
-                Tab.MATCH.route + "?p={p}&m={m}",
-                arguments = listOf(
-                    navArgument("p") { type = NavType.StringType; nullable = true },
-                    navArgument("m") { type = NavType.StringType; nullable = true },
-                ),
-            ) { e ->
-                MatchSetupScreen(
-                    data, live, preselect = e.arguments?.getString("p"),
-                    initialMode = e.arguments?.getString("m")?.let { m -> MatchMode.entries.firstOrNull { it.name == m } },
-                    onResume = { nav.navigate("live") },
-                    onStart = { vm.startMatch(it); nav.navigate("live") },
-                )
-            }
-            composable("live") {
-                val current = live
-                if (current == null) {
-                    // No match in progress (e.g. restored after process death): leave, but only if
-                    // this screen is still on top, otherwise we'd pop the destination we just moved to.
-                    LaunchedEffect(Unit) { if (nav.currentDestination?.route == "live") nav.popBackStack() }
-                } else {
-                    Column(Modifier.statusBarsPadding()) {
-                        LiveMatchScreen(
-                            data, current,
-                            onPoint = vm::point, onUndo = vm::undo,
-                            onToggleServe = vm::toggleServe, onSwapSides = vm::swapSides,
-                            onCancel = { nav.popBackStack(); vm.cancelMatch() },
-                            onFinish = {
-                                nav.navigate(Tab.HOME.route) { popUpTo(nav.graph.findStartDestination().id) { inclusive = true } }
-                                vm.finishMatch()
-                            },
-                            onBack = { nav.popBackStack() },
-                        )
+        Row(Modifier.fillMaxSize().padding(bottom = padding.calculateBottomPadding())) {
+            if (showBar && tablet) SideRail(nav, route)
+            NavHost(
+                nav, startDestination = Tab.HOME.route,
+                modifier = Modifier.weight(1f).fillMaxHeight()
+                    .then(if (showBar) Modifier.statusBarsPadding() else Modifier),
+            ) {
+                composable(Tab.HOME.route) {
+                    HomeScreen(
+                        data, live,
+                        onNewMatch = { mode -> nav.navigate(if (mode == null) Tab.MATCH.route else Tab.MATCH.route + "?m=${mode.name}") },
+                        onResume = { nav.navigate("live") },
+                        onPlayer = ::openProfile,
+                    )
+                }
+                composable(
+                    Tab.MATCH.route + "?p={p}&m={m}",
+                    arguments = listOf(
+                        navArgument("p") { type = NavType.StringType; nullable = true },
+                        navArgument("m") { type = NavType.StringType; nullable = true },
+                    ),
+                ) { e ->
+                    MatchSetupScreen(
+                        data, live, preselect = e.arguments?.getString("p"),
+                        initialMode = e.arguments?.getString("m")?.let { m -> MatchMode.entries.firstOrNull { it.name == m } },
+                        onResume = { nav.navigate("live") },
+                        onStart = { vm.startMatch(it); nav.navigate("live") },
+                    )
+                }
+                composable("live") {
+                    val current = live
+                    if (current == null) {
+                        // No match in progress (e.g. restored after process death): leave, but only if
+                        // this screen is still on top, otherwise we'd pop the destination we just moved to.
+                        LaunchedEffect(Unit) { if (nav.currentDestination?.route == "live") nav.popBackStack() }
+                    } else {
+                        Column(Modifier.statusBarsPadding()) {
+                            LiveMatchScreen(
+                                data, current,
+                                onPoint = vm::point, onUndo = vm::undo,
+                                onToggleServe = vm::toggleServe, onSwapSides = vm::swapSides,
+                                onCancel = { nav.popBackStack(); vm.cancelMatch() },
+                                onFinish = {
+                                    nav.navigate(Tab.HOME.route) { popUpTo(nav.graph.findStartDestination().id) { inclusive = true } }
+                                    vm.finishMatch()
+                                },
+                                onBack = { nav.popBackStack() },
+                            )
+                        }
                     }
                 }
-            }
-            composable(Tab.RANKING.route) { LeaderboardScreen(data, ::openProfile) }
-            composable(Tab.MEMBERS.route) {
-                val accent by vm.accent.collectAsStateWithLifecycle()
-                MembersScreen(data, ::openProfile, vm::addPlayer, vm::resetSample, vm::clearAll, accent, vm::setAccent)
-            }
-            composable("profile/{id}") { e ->
-                val id = e.arguments?.getString("id").orEmpty()
-                ProfileScreen(
-                    data, id,
-                    onBack = { nav.popBackStack() },
-                    onPlayer = { if (it != id) openProfile(it) },
-                    onChallenge = { nav.navigate(Tab.MATCH.route + "?p=$it") },
-                    onEdit = { name, nick, style, racket -> vm.updatePlayer(id, name, nick, style, racket) },
-                    onDelete = if (live?.state?.config?.involves(id) == true) null else ({ nav.popBackStack(); vm.deletePlayer(id) }),
-                )
+                composable(Tab.RANKING.route) { LeaderboardScreen(data, ::openProfile) }
+                composable(Tab.MEMBERS.route) {
+                    val accent by vm.accent.collectAsStateWithLifecycle()
+                    MembersScreen(
+                        data, ::openProfile, vm::addPlayer, vm::resetSample, vm::clearAll, accent, vm::setAccent,
+                        detail = { id, select -> ProfilePane(vm, nav, data, live, id, onBack = null, onPlayer = select, onDeleted = {}) },
+                    )
+                }
+                composable("profile/{id}") { e ->
+                    val id = e.arguments?.getString("id").orEmpty()
+                    ProfilePane(
+                        vm, nav, data, live, id,
+                        onBack = { nav.popBackStack() },
+                        onPlayer = { if (it != id) openProfile(it) },
+                        onDeleted = { nav.popBackStack() },
+                    )
+                }
             }
         }
     }
 }
 
 @Composable
+private fun ProfilePane(
+    vm: MainViewModel, nav: NavHostController, data: ClubData, live: LiveUi?, id: String,
+    onBack: (() -> Unit)?, onPlayer: (String) -> Unit, onDeleted: () -> Unit,
+) {
+    ProfileScreen(
+        data, id,
+        onBack = onBack,
+        onPlayer = onPlayer,
+        onChallenge = { nav.navigate(Tab.MATCH.route + "?p=$it") },
+        onEdit = { name, nick, style, racket -> vm.updatePlayer(id, name, nick, style, racket) },
+        onDelete = if (live?.state?.config?.involves(id) == true) null else ({ onDeleted(); vm.deletePlayer(id) }),
+    )
+}
+
+private fun NavHostController.openTab(tab: Tab) = navigate(tab.route) {
+    popUpTo(graph.findStartDestination().id) { saveState = true }
+    launchSingleTop = true
+    restoreState = true
+}
+
+private fun Tab.isSelected(route: String?) =
+    route?.substringBefore('?') == this.route || (this == Tab.MEMBERS && route?.startsWith("profile") == true)
+
+@Composable
+private fun SideRail(nav: NavHostController, route: String?) {
+    Row {
+        NavigationRail(
+            containerColor = SurfaceLowest,
+            modifier = Modifier.statusBarsPadding(),
+            header = {
+                Image(painterResource(R.drawable.logo), "Devminton", Modifier.padding(vertical = 12.dp).size(48.dp))
+            },
+        ) {
+            Spacer(Modifier.weight(1f))
+            Tab.entries.forEach { tab ->
+                NavigationRailItem(
+                    selected = tab.isSelected(route),
+                    onClick = { nav.openTab(tab) },
+                    icon = { Icon(tab.icon, tab.label) },
+                    label = { Text(tab.label, style = DmType.bodySm, maxLines = 1) },
+                    colors = NavigationRailItemDefaults.colors(
+                        selectedIconColor = OnVolt, indicatorColor = Volt,
+                        selectedTextColor = Volt, unselectedIconColor = TextMuted, unselectedTextColor = TextMuted,
+                    ),
+                    modifier = Modifier.padding(vertical = 6.dp),
+                )
+            }
+            Spacer(Modifier.weight(1f))
+        }
+        VerticalDivider(color = Stroke)
+    }
+}
+
+@Composable
 private fun BottomBar(nav: NavHostController, route: String?) {
+    val fontScale = LocalDensity.current.fontScale
     Column {
         HorizontalDivider(color = Stroke)
         NavigationBar(containerColor = SurfaceLowest) {
             Tab.entries.forEach { tab ->
-                val selected = route?.substringBefore('?') == tab.route ||
-                    (tab == Tab.MEMBERS && route?.startsWith("profile") == true)
                 NavigationBarItem(
-                    selected = selected,
-                    onClick = {
-                        nav.navigate(tab.route) {
-                            popUpTo(nav.graph.findStartDestination().id) { saveState = true }
-                            launchSingleTop = true
-                            restoreState = true
-                        }
-                    },
+                    selected = tab.isSelected(route),
+                    onClick = { nav.openTab(tab) },
                     icon = { Icon(tab.icon, tab.label) },
-                    label = { Text(tab.label, style = DmType.badge) },
+                    // Single line: four labels share a phone's width, so their growth is capped at 115% font scale.
+                    label = { Text(tab.label, style = DmType.bodySm.copy(fontSize = 12.sp * (minOf(fontScale, 1.15f) / fontScale)), maxLines = 1, softWrap = false) },
                     colors = NavigationBarItemDefaults.colors(
                         selectedIconColor = OnVolt, indicatorColor = Volt,
                         selectedTextColor = Volt, unselectedIconColor = TextMuted, unselectedTextColor = TextMuted,

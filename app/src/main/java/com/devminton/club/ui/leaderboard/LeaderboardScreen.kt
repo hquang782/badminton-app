@@ -4,6 +4,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import com.devminton.club.ui.components.isWide
+import com.devminton.club.ui.components.FormStrip
+import androidx.compose.material3.VerticalDivider
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -73,24 +79,38 @@ fun LeaderboardScreen(data: ClubData, onPlayer: (String) -> Unit) {
     var period by rememberSaveable { mutableStateOf(Period.MONTH) }
     val rows = remember(data, board, period) { data.leaderboard(board.mode, period) }
 
+    if (isWide()) {
+        Row(Modifier.fillMaxSize()) {
+            Column(Modifier.weight(0.36f).fillMaxHeight().verticalScroll(rememberScrollState()).padding(20.dp)) {
+                Header(board, { board = it }, period, { period = it })
+                if (rows.size >= 3) Podium(rows.take(3), onPlayer)
+            }
+            VerticalDivider(color = Stroke)
+            LazyColumn(
+                Modifier.weight(0.64f).fillMaxHeight().background(SurfaceContainer),
+                contentPadding = PaddingValues(20.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                item {
+                    Text("Bảng xếp hạng đầy đủ", style = DmType.headlineSm, color = OnSurface)
+                    Text("Thắng-thua & Elo +/- tính trong ${period.label.lowercase()} này", style = DmType.bodySm, color = TextMuted)
+                    Spacer(Modifier.height(12.dp))
+                    TableHeader()
+                }
+                itemsIndexed(rows, key = { _, r -> r.player.id }) { i, row ->
+                    RankTableRow(i + 1, row) { onPlayer(row.player.id) }
+                }
+            }
+        }
+        return
+    }
+
     LazyColumn(
         Modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        item {
-            Text("Bảng xếp hạng CLB", style = DmType.headlineXl, color = OnSurface)
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(8.dp).clip(CircleShape).background(Volt))
-                Spacer(Modifier.width(6.dp))
-                Label("Devminton Elo Ladder", color = Volt)
-            }
-            Text("Cập nhật tự động sau mỗi trận xếp hạng", style = DmType.bodySm, color = TextMuted)
-            Spacer(Modifier.height(12.dp))
-            Segmented(Board.entries, board, { it.label }, { board = it }, Modifier.fillMaxWidth())
-            Spacer(Modifier.height(8.dp))
-            Segmented(Period.entries, period, { it.label }, { period = it }, Modifier.fillMaxWidth())
-        }
+        item { Header(board, { board = it }, period, { period = it }) }
         if (rows.size >= 3) {
             item { Podium(rows.take(3), onPlayer) }
         }
@@ -102,6 +122,71 @@ fun LeaderboardScreen(data: ClubData, onPlayer: (String) -> Unit) {
         }
         itemsIndexed(if (rows.size >= 3) rows.drop(3) else rows, key = { _, r -> r.player.id }) { i, row ->
             RankRowCard(i + if (rows.size >= 3) 4 else 1, row) { onPlayer(row.player.id) }
+        }
+    }
+}
+
+@Composable
+private fun Header(board: Board, onBoard: (Board) -> Unit, period: Period, onPeriod: (Period) -> Unit) {
+    Column {
+        Text("Bảng xếp hạng CLB", style = DmType.headlineXl, color = OnSurface)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(8.dp).clip(CircleShape).background(Volt))
+            Spacer(Modifier.width(6.dp))
+            Label("Devminton Elo Ladder", color = Volt)
+        }
+        Text("Cập nhật tự động sau mỗi trận xếp hạng", style = DmType.bodySm, color = TextMuted)
+        Spacer(Modifier.height(12.dp))
+        Segmented(Board.entries, board, { it.label }, onBoard, Modifier.fillMaxWidth())
+        Spacer(Modifier.height(8.dp))
+        Segmented(Period.entries, period, { it.label }, onPeriod, Modifier.fillMaxWidth())
+    }
+}
+
+// Column widths shared by the tablet table header and rows.
+private val RankW = 44.dp
+private val RecordW = 76.dp
+private val RateW = 64.dp
+private val FormW = 132.dp
+private val EloW = 64.dp
+private val DeltaW = 64.dp
+
+@Composable
+private fun TableHeader() {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Label("Hạng", modifier = Modifier.width(RankW))
+        Label("Thành viên", modifier = Modifier.weight(1f))
+        Label("T-B", modifier = Modifier.width(RecordW))
+        Label("Tỉ lệ", modifier = Modifier.width(RateW))
+        Label("Phong độ", modifier = Modifier.width(FormW))
+        Label("Elo", modifier = Modifier.width(EloW))
+        Label("+/-", modifier = Modifier.width(DeltaW))
+    }
+}
+
+/** One leaderboard line laid out as table columns (tablet). */
+@Composable
+private fun RankTableRow(rank: Int, row: RankRow, onClick: () -> Unit) {
+    val tier = Elo.tier(row.rating)
+    val medal = when (rank) { 1 -> Volt; 2 -> Cyan; 3 -> Peach; else -> null }
+    DmCard(Modifier.fillMaxWidth(), onClick = onClick, contentPadding = 12.dp) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.width(RankW)) {
+                Box(Modifier.size(28.dp).clip(CircleShape).background(medal ?: SurfaceContainer), contentAlignment = Alignment.Center) {
+                    Text("$rank", style = DmType.telemetry, color = if (medal != null) Color.White else OnSurface)
+                }
+            }
+            Avatar(row.player, size = 36.dp)
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text(row.player.name, style = DmType.bodyMd, color = OnSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(tier.label, style = DmType.badge, color = tierColor(tier))
+            }
+            Text("${row.stats.wins}-${row.stats.losses}", style = DmType.telemetry, color = OnSurface, modifier = Modifier.width(RecordW))
+            Text("%.0f%%".format(row.stats.winRate * 100), style = DmType.telemetry, color = OnSurface, modifier = Modifier.width(RateW))
+            Box(Modifier.width(FormW)) { FormStrip(row.stats.form.takeLast(5)) }
+            Text("${row.rating}", style = DmType.bodyLg, color = OnSurface, modifier = Modifier.width(EloW))
+            Box(Modifier.width(DeltaW)) { EloDelta(row.stats.eloGain, DmType.badge, showIcon = true) }
         }
     }
 }

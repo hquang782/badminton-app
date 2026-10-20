@@ -13,6 +13,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.foundation.layout.BoxWithConstraints
+import com.devminton.club.ui.components.isWide
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -110,16 +115,51 @@ fun LiveMatchScreen(
     LaunchedEffect(timeout > 0) { while (timeout > 0) { delay(1000); timeout-- } }
     BackHandler(onBack = onBack)
 
+    val order = if (live.sidesSwapped) listOf(1, 0) else listOf(0, 1)
+    val tools: @Composable RowScope.() -> Unit = {
+        ToolButton(Icons.Outlined.SwapVert, "Đổi sân", Modifier.weight(1f), onSwapSides)
+        ToolButton(Icons.Outlined.SwapHoriz, "Đổi giao", Modifier.weight(1f), onToggleServe, enabled = !s.finished)
+        ToolButton(Icons.Outlined.Timer, "Hội ý 60s", Modifier.weight(1f), { timeout = 60 }, enabled = !s.finished)
+    }
+    val infos: @Composable RowScope.() -> Unit = {
+        InfoTile("Thời gian trận", formatElapsed(now - s.startedAt), OnSurface, Modifier.weight(1f))
+        InfoTile("Chuỗi điểm dài nhất", "${s.bestRun} pts", Volt, Modifier.weight(1f))
+        InfoTile("Tổng rally", "${s.rallies}", Cyan, Modifier.weight(1f))
+    }
+
     Column(Modifier.fillMaxSize().background(Canvas)) {
         TopBar(s, onBack) { confirmCancel = true }
-        Column(
+        if (isWide()) {
+            // Courtside tablet: teams side by side, as they stand on court.
+            Column(Modifier.weight(1f).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                SetStrip(s)
+                if (s.atInterval) Banner(if (s.isDecider) "Nghỉ 60 giây · ĐỔI SÂN (hiệp quyết định)" else "Nghỉ giữa hiệp 60 giây (11 điểm)")
+                if (timeout > 0) Banner("Hội ý: còn ${timeout}s", Cyan)
+                Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    order.forEach { team ->
+                        TeamPanel(
+                            data, s, team,
+                            canUndo = live.undoTeam == team,
+                            onPoint = { onPoint(team) }, onUndo = onUndo,
+                            modifier = Modifier.weight(1f).fillMaxHeight(), large = true,
+                        )
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    if (!s.finished) Box(Modifier.weight(1f)) { CourtDiagram(data, s) }
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), content = infos)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), content = tools)
+                    }
+                }
+            }
+        } else Column(
             Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             SetStrip(s)
             if (s.atInterval) Banner(if (s.isDecider) "Nghỉ 60 giây · ĐỔI SÂN (hiệp quyết định)" else "Nghỉ giữa hiệp 60 giây (11 điểm)")
             if (timeout > 0) Banner("Hội ý: còn ${timeout}s", Cyan)
-            val order = if (live.sidesSwapped) listOf(1, 0) else listOf(0, 1)
             order.forEach { team ->
                 TeamPanel(
                     data, s, team,
@@ -128,16 +168,8 @@ fun LiveMatchScreen(
                 )
             }
             if (!s.finished) CourtDiagram(data, s)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                InfoTile("Thời gian trận", formatElapsed(now - s.startedAt), OnSurface, Modifier.weight(1f))
-                InfoTile("Chuỗi điểm dài nhất", "${s.bestRun} pts", Volt, Modifier.weight(1f))
-                InfoTile("Tổng rally", "${s.rallies}", Cyan, Modifier.weight(1f))
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ToolButton(Icons.Outlined.SwapVert, "Đổi sân", Modifier.weight(1f), onSwapSides)
-                ToolButton(Icons.Outlined.SwapHoriz, "Đổi giao", Modifier.weight(1f), onToggleServe, enabled = !s.finished)
-                ToolButton(Icons.Outlined.Timer, "Hội ý 60s", Modifier.weight(1f), { timeout = 60 }, enabled = !s.finished)
-            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), content = infos)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), content = tools)
             Spacer(Modifier.height(4.dp))
         }
         FinishBar(data, s, onFinish)
@@ -224,6 +256,9 @@ private fun Banner(text: String, color: Color = CourtOrange) {
 private fun TeamPanel(
     data: ClubData, s: ScoreState, team: Int,
     canUndo: Boolean, onPoint: () -> Unit, onUndo: () -> Unit,
+    modifier: Modifier = Modifier,
+    /** Fill the given height and enlarge the score (side-by-side tablet layout). */
+    large: Boolean = false,
 ) {
     val haptic = LocalHapticFeedback.current
     val color = if (team == 0) Volt else Cyan
@@ -239,7 +274,7 @@ private fun TeamPanel(
     val keyPlayer = if (s.servingTeam == team) s.server else s.receiver
 
     Column(
-        Modifier.fillMaxWidth()
+        modifier.fillMaxWidth()
             .then(if (serving || winner) Modifier.shadow(16.dp, shape, ambientColor = color, spotColor = color) else Modifier)
             .clip(shape)
             .background(SurfaceLow)
@@ -268,7 +303,9 @@ private fun TeamPanel(
                 style = DmType.telemetry, color = TextMuted,
             )
         }
-        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        BoxWithConstraints(Modifier.fillMaxWidth().then(if (large) Modifier.weight(1f) else Modifier), contentAlignment = Alignment.Center) {
+            // In the side-by-side layout the digits fill the panel's free height, whatever the tablet.
+            val size = if (large) with(LocalDensity.current) { (maxHeight * 0.8f).coerceIn(88.dp, 200.dp).toSp() } else 88.sp
             AnimatedContent(
                 targetState = score,
                 transitionSpec = {
@@ -277,7 +314,7 @@ private fun TeamPanel(
                 },
                 label = "score",
             ) { value ->
-                Text("$value", style = DmType.scoreDisplay, color = color, fontSize = 88.sp, lineHeight = 92.sp)
+                Text("$value", style = DmType.scoreDisplay, color = color, fontSize = size, lineHeight = size * 1.05f)
             }
             if (s.isGamePoint(team)) {
                 MonoChip(

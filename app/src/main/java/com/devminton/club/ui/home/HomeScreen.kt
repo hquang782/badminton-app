@@ -6,6 +6,13 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import com.devminton.club.ui.components.isWide
+import androidx.compose.material3.VerticalDivider
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -22,6 +29,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -101,6 +109,50 @@ fun HomeScreen(
         data.matches.filter { filter.mode == null || it.mode == filter.mode }.sortedByDescending { it.endedAt }.take(20)
     }
 
+    if (isWide()) {
+        Row(Modifier.fillMaxSize()) {
+            LazyColumn(
+                Modifier.weight(0.4f).fillMaxHeight(),
+                contentPadding = PaddingValues(20.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                item { ClubHeader() }
+                if (live != null) item { LiveBanner(data, live, onResume) }
+                item { NewMatchActions(onNewMatch) }
+                item { TodayStats(todayMatches.size, todayMatches.size - yesterdayCount, activeToday.size, data.players.size, topStreak) }
+                if (honours.isNotEmpty()) {
+                    item { SmallHeader(Icons.Outlined.LocalFireDepartment, "Vinh danh hôm nay") }
+                    items(honours.size) { i ->
+                        val (p, gain) = honours[i]
+                        HonourChip(p, gain, Modifier.fillMaxWidth()) { onPlayer(p.id) }
+                    }
+                }
+            }
+            VerticalDivider(color = Stroke)
+            LazyVerticalGrid(
+                GridCells.Adaptive(340.dp),
+                Modifier.weight(0.6f).fillMaxHeight().background(SurfaceContainer),
+                contentPadding = PaddingValues(20.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.weight(1f)) { SmallHeader(Icons.Outlined.History, "Kết quả gần đây") }
+                        Segmented(FeedFilter.entries, filter, { it.label }, { filter = it }, Modifier.width(320.dp))
+                    }
+                }
+                if (feed.isEmpty()) {
+                    item(span = { GridItemSpan(maxLineSpan) }) {
+                        Text("Chưa có trận nào. Bấm \"Tạo trận đấu mới\" để bắt đầu!", style = DmType.bodyMd, color = TextMuted, modifier = Modifier.padding(vertical = 24.dp))
+                    }
+                }
+                items(feed, key = { it.id }) { MatchCard(it, data, onPlayer) }
+            }
+        }
+        return
+    }
+
     Box(Modifier.fillMaxSize()) {
         LazyColumn(
             Modifier.fillMaxSize(),
@@ -111,29 +163,7 @@ fun HomeScreen(
             item { ClubHeader() }
             if (live != null) item { LiveBanner(data, live, onResume) }
             item { NewMatchActions(onNewMatch) }
-            item {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    QuickStat("Trận hôm nay", Modifier.weight(1f)) {
-                        Text("${todayMatches.size}", style = DmType.headlineSm, color = OnSurface)
-                        Spacer(Modifier.width(4.dp))
-                        EloDelta(todayMatches.size - yesterdayCount, DmType.badge)
-                    }
-                    QuickStat("Đang chơi", Modifier.weight(1f)) {
-                        Text("${activeToday.size}", style = DmType.headlineSm, color = OnSurface)
-                        Text("/${data.players.size}", style = DmType.telemetry, color = TextMuted)
-                    }
-                    QuickStat("Chuỗi thắng", Modifier.weight(1f)) {
-                        if (topStreak == null) {
-                            Text("—", style = DmType.headlineSm, color = TextMuted)
-                        } else {
-                            Column {
-                                Text(topStreak.first.shortName, style = DmType.bodyMd, fontWeight = FontWeight.SemiBold, color = OnSurface, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                Text("${topStreak.second} trận", style = DmType.badge, color = Volt)
-                            }
-                        }
-                    }
-                }
-            }
+            item { TodayStats(todayMatches.size, todayMatches.size - yesterdayCount, activeToday.size, data.players.size, topStreak) }
             if (honours.isNotEmpty()) {
                 item { SmallHeader(Icons.Outlined.LocalFireDepartment, "Vinh danh hôm nay") }
                 item {
@@ -170,13 +200,39 @@ fun HomeScreen(
 }
 
 @Composable
+private fun TodayStats(todayCount: Int, diff: Int, active: Int, members: Int, topStreak: Pair<Player, Int>?) {
+    // Equal-height tiles even when a label wraps at large font scales.
+    Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        QuickStat("Trận hôm nay", Modifier.weight(1f)) {
+            Text("$todayCount", style = DmType.headlineSm, color = OnSurface)
+            Spacer(Modifier.width(4.dp))
+            EloDelta(diff, DmType.badge)
+        }
+        QuickStat("Đang chơi", Modifier.weight(1f)) {
+            Text("$active", style = DmType.headlineSm, color = OnSurface)
+            Text("/$members", style = DmType.telemetry, color = TextMuted)
+        }
+        QuickStat("Chuỗi thắng", Modifier.weight(1f)) {
+            if (topStreak == null) {
+                Text("—", style = DmType.headlineSm, color = TextMuted)
+            } else {
+                Column {
+                    Text(topStreak.first.shortName, style = DmType.bodyMd, fontWeight = FontWeight.SemiBold, color = OnSurface, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text("${topStreak.second} trận", style = DmType.badge, color = Volt)
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun ClubHeader() {
     Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Image(painterResource(R.drawable.logo), "Devminton", Modifier.size(44.dp))
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text("Devminton Club", style = DmType.headlineSm, color = OnSurface)
-            Text("CLB Cầu Lông Kỹ Sư", style = DmType.bodySm, color = TextMuted)
+            Text("Quản lý chỉ số  CLB cầu lông", style = DmType.bodySm, color = TextMuted)
         }
     }
 }
@@ -254,10 +310,10 @@ private fun QuickModeButton(label: String, modifier: Modifier, onClick: () -> Un
 @Composable
 private fun QuickStat(label: String, modifier: Modifier, value: @Composable RowScope.() -> Unit) {
     Column(
-        modifier.clip(RoundedCornerShape(12.dp)).background(SurfaceLow)
+        modifier.fillMaxHeight().clip(RoundedCornerShape(12.dp)).background(SurfaceLow)
             .border(1.dp, Stroke, RoundedCornerShape(12.dp)).padding(12.dp)
     ) {
-        Text(label, style = DmType.bodySm, color = TextMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(label, style = DmType.bodySm, color = TextMuted, maxLines = 2, overflow = TextOverflow.Ellipsis)
         Spacer(Modifier.height(6.dp))
         Row(verticalAlignment = Alignment.Bottom, content = value)
     }
@@ -273,9 +329,9 @@ private fun SmallHeader(icon: androidx.compose.ui.graphics.vector.ImageVector, t
 }
 
 @Composable
-private fun HonourChip(player: Player, gain: Int, onClick: () -> Unit) {
+private fun HonourChip(player: Player, gain: Int, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Row(
-        Modifier.clip(RoundedCornerShape(12.dp)).background(SurfaceLow)
+        modifier.clip(RoundedCornerShape(12.dp)).background(SurfaceLow)
             .border(1.dp, Stroke, RoundedCornerShape(12.dp))
             .clickable(onClick = onClick).padding(horizontal = 10.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,

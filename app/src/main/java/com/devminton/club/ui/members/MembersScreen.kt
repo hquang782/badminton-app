@@ -4,6 +4,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import com.devminton.club.ui.theme.SurfaceLow
+import com.devminton.club.ui.theme.AccentWash
+import com.devminton.club.ui.components.isWide
+import androidx.compose.material3.VerticalDivider
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -78,6 +83,8 @@ fun MembersScreen(
     onClearAll: () -> Unit,
     accent: Accent,
     onAccent: (Accent) -> Unit,
+    /** Profile pane shown beside the list on wide screens: (selected id, select another member). */
+    detail: (@Composable (String, (String) -> Unit) -> Unit)? = null,
 ) {
     var query by rememberSaveable { mutableStateOf("") }
     var adding by remember { mutableStateOf(false) }
@@ -88,73 +95,92 @@ fun MembersScreen(
         data.players.filter { query.isBlank() || it.name.contains(query, true) || it.nickname.contains(query, true) }
             .sortedBy { it.name.substringAfterLast(' ') }
     }
+    val wide = isWide() && detail != null
+    var selected by rememberSaveable { mutableStateOf<String?>(null) }
+    // Falls back to the first member when nothing is picked yet or the pick was deleted.
+    val current = selected?.takeIf { data.player(it) != null } ?: list.firstOrNull()?.id ?: data.players.firstOrNull()?.id
 
-    Box(Modifier.fillMaxSize()) {
-        LazyColumn(
-            Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 96.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            item {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text("Thành viên", style = DmType.headlineXl, color = OnSurface)
-                        Text("${data.players.size} tay vợt trong CLB", style = DmType.bodyMd, color = TextMuted)
-                    }
-                    Box {
-                        IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, "Tùy chọn", tint = OnSurface) }
-                        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                            DropdownMenuItem(text = { Text("Màu chủ đạo") }, onClick = { menu = false; picking = true })
-                            DropdownMenuItem(text = { Text("Khôi phục dữ liệu mẫu") }, onClick = {
-                                menu = false; confirm = "Thay toàn bộ dữ liệu bằng dữ liệu mẫu?" to onResetSample
-                            })
-                            DropdownMenuItem(text = { Text("Xóa toàn bộ dữ liệu", color = CourtOrange) }, onClick = {
-                                menu = false; confirm = "Xóa tất cả thành viên và trận đấu? Không thể hoàn tác." to onClearAll
-                            })
-                        }
-                    }
-                }
-            }
-            item {
-                OutlinedTextField(
-                    value = query, onValueChange = { query = it },
-                    placeholder = { Text("Tìm theo tên hoặc biệt danh") },
-                    leadingIcon = { Icon(Icons.Outlined.Search, null) },
-                    singleLine = true, shape = RoundedCornerShape(12.dp),
-                    colors = fieldColors(),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-            items(list, key = { it.id }) { p ->
-                val stats = remember(data, p.id) { data.statsFor(p.id) }
-                val tier = Elo.tier(p.elo)
-                DmCard(Modifier.fillMaxWidth(), onClick = { onPlayer(p.id) }, contentPadding = 12.dp) {
+    Row(Modifier.fillMaxSize()) {
+        Box(if (wide) Modifier.weight(0.38f).fillMaxHeight() else Modifier.fillMaxSize()) {
+            LazyColumn(
+                Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 96.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                item {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Avatar(p, size = 48.dp)
-                        Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
-                            Text(p.name, style = DmType.bodyLg, color = OnSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                MonoChip(tier.label, color = tierColor(tier))
-                                Spacer(Modifier.width(6.dp))
-                                Text("${stats.wins}W-${stats.losses}L", style = DmType.badge, color = TextMuted)
+                            Text("Thành viên", style = DmType.headlineXl, color = OnSurface)
+                            Text("${data.players.size} tay vợt trong CLB", style = DmType.bodyMd, color = TextMuted)
+                        }
+                        Box {
+                            IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, "Tùy chọn", tint = OnSurface) }
+                            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                                DropdownMenuItem(text = { Text("Màu chủ đạo") }, onClick = { menu = false; picking = true })
+                                DropdownMenuItem(text = { Text("Khôi phục dữ liệu mẫu") }, onClick = {
+                                    menu = false; confirm = "Thay toàn bộ dữ liệu bằng dữ liệu mẫu?" to onResetSample
+                                })
+                                DropdownMenuItem(text = { Text("Xóa toàn bộ dữ liệu", color = CourtOrange) }, onClick = {
+                                    menu = false; confirm = "Xóa tất cả thành viên và trận đấu? Không thể hoàn tác." to onClearAll
+                                })
                             }
                         }
-                        Column(horizontalAlignment = Alignment.End) {
-                            Text("${p.elo}", style = DmType.headlineSm, color = OnSurface)
-                            FormStrip(stats.form.takeLast(3))
+                    }
+                }
+                item {
+                    OutlinedTextField(
+                        value = query, onValueChange = { query = it },
+                        placeholder = { Text("Tìm theo tên hoặc biệt danh") },
+                        leadingIcon = { Icon(Icons.Outlined.Search, null) },
+                        singleLine = true, shape = RoundedCornerShape(12.dp),
+                        colors = fieldColors(),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                items(list, key = { it.id }) { p ->
+                    val stats = remember(data, p.id) { data.statsFor(p.id) }
+                    val tier = Elo.tier(p.elo)
+                    val picked = wide && p.id == current
+                    DmCard(
+                        Modifier.fillMaxWidth(),
+                        border = if (picked) Volt.copy(alpha = 0.5f) else Stroke,
+                        background = if (picked) AccentWash else SurfaceLow,
+                        onClick = { if (wide) selected = p.id else onPlayer(p.id) },
+                        contentPadding = 12.dp,
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Avatar(p, size = 48.dp)
+                            Spacer(Modifier.width(12.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(p.name, style = DmType.bodyLg, color = OnSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    MonoChip(tier.label, color = tierColor(tier))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("${stats.wins}W-${stats.losses}L", style = DmType.badge, color = TextMuted)
+                                }
+                            }
+                            Column(horizontalAlignment = Alignment.End) {
+                                Text("${p.elo}", style = DmType.headlineSm, color = OnSurface)
+                                FormStrip(stats.form.takeLast(3))
+                            }
                         }
                     }
                 }
             }
+            ExtendedFloatingActionButton(
+                onClick = { adding = true },
+                containerColor = Volt, contentColor = OnVolt,
+                icon = { Icon(Icons.Outlined.PersonAdd, null) },
+                text = { Text("Thêm thành viên", style = DmType.telemetry) },
+                modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
+            )
         }
-        ExtendedFloatingActionButton(
-            onClick = { adding = true },
-            containerColor = Volt, contentColor = OnVolt,
-            icon = { Icon(Icons.Outlined.PersonAdd, null) },
-            text = { Text("Thêm thành viên", style = DmType.telemetry) },
-            modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
-        )
+        if (wide && detail != null) {
+            VerticalDivider(color = Stroke)
+            Box(Modifier.weight(0.62f).fillMaxHeight()) {
+                if (current != null) detail(current) { selected = it }
+            }
+        }
     }
 
     if (picking) AccentDialog(accent, onPick = onAccent, onDismiss = { picking = false })
