@@ -155,6 +155,7 @@ private fun App(vm: MainViewModel) {
                                 data, current,
                                 onPoint = vm::point, onUndo = vm::undo,
                                 onToggleServe = vm::toggleServe, onSwapSides = vm::swapSides,
+                                onSwapPartners = vm::swapPartners,
                                 onCancel = { nav.popBackStack(); vm.cancelMatch() },
                                 onFinish = {
                                     nav.navigate(Tab.HOME.route) { popUpTo(nav.graph.findStartDestination().id) { inclusive = true } }

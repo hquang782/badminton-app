@@ -65,6 +65,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         ui.copy(state = ui.state.toggleServe(), undoTeam = null)
     }
 
+    /** Swaps a pair's court positions; past states get the same correction so undo keeps working. */
+    fun swapPartners(team: Int) = _live.update { ui ->
+        if (ui == null || ui.state.finished) return@update ui
+        val fixed = history.map { (st, t) -> st.swapPartners(team) to t }
+        history.clear(); history.addAll(fixed)
+        ui.copy(state = ui.state.swapPartners(team))
+    }
+
     fun swapSides() = _live.update { it?.copy(sidesSwapped = !it.sidesSwapped) }
 
     fun cancelMatch() {

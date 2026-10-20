@@ -88,6 +88,7 @@ fun MatchSetupScreen(
     var kind by rememberSaveable { mutableStateOf(if (preselect != null) MatchKind.CHALLENGE else MatchKind.RANKED) }
     var court by rememberSaveable { mutableStateOf(1) }
     var bestOf by rememberSaveable { mutableStateOf(3) }
+    var points by rememberSaveable { mutableStateOf(21) }
     // Slots: A1, A2, B1, B2 (singles uses A1 and B1 only).
     val slots = rememberSaveable(saver = listSaver(save = { it.toList() }, restore = { it.toMutableStateList() })) {
         mutableStateListOf<String?>(null, null, null, null)
@@ -116,7 +117,7 @@ fun MatchSetupScreen(
         usedSlots.forEachIndexed { i, s -> slots[s] = pool.getOrNull(i) }
     }
     val start = {
-        onStart(MatchConfig(mode, kind, court, teamA, teamB, bestOf))
+        onStart(MatchConfig(mode, kind, court, teamA, teamB, bestOf, points))
         for (i in slots.indices) slots[i] = null
     }
 
@@ -129,7 +130,7 @@ fun MatchSetupScreen(
                 ) {
                     Title()
                     if (live != null) LiveCard(data, live, onResume)
-                    Options(mode, onMode, kind, { kind = it }, bestOf, { bestOf = it }, court, { court = it })
+                    Options(mode, onMode, kind, { kind = it }, bestOf, { bestOf = it }, points, { points = it }, court, { court = it })
                     Teams(data, teamA, teamB, ready, kind, mode)
                 }
                 StartButton(ready, start)
@@ -159,7 +160,7 @@ fun MatchSetupScreen(
         ) {
             item { Title() }
             if (live != null) item { LiveCard(data, live, onResume) }
-            item { Options(mode, onMode, kind, { kind = it }, bestOf, { bestOf = it }, court, { court = it }) }
+            item { Options(mode, onMode, kind, { kind = it }, bestOf, { bestOf = it }, points, { points = it }, court, { court = it }) }
             item { Teams(data, teamA, teamB, ready, kind, mode) }
             item { PickHeader(shuffle) }
             items(players, key = { it.id }) { p -> PlayerRow(p, slots.indexOf(p.id), mode) { toggle(p.id) } }
@@ -199,6 +200,7 @@ private fun Options(
     mode: MatchMode, onMode: (MatchMode) -> Unit,
     kind: MatchKind, onKind: (MatchKind) -> Unit,
     bestOf: Int, onBestOf: (Int) -> Unit,
+    points: Int, onPoints: (Int) -> Unit,
     court: Int, onCourt: (Int) -> Unit,
 ) {
     Column {
@@ -216,6 +218,15 @@ private fun Options(
         Text(
             (if (bestOf == 1) "1 set duy nhất" else "Best of $bestOf · thắng ${bestOf / 2 + 1} set") +
                 if (kind.rated) " · tính điểm Elo" else " · giao hữu, không tính Elo",
+            style = DmType.bodySm, color = TextMuted, modifier = Modifier.padding(top = 6.dp),
+        )
+        Spacer(Modifier.height(12.dp))
+        Label("Số điểm mỗi set")
+        Spacer(Modifier.height(6.dp))
+        Segmented(listOf(11, 15, 21), points, { "$it điểm" }, onPoints, Modifier.fillMaxWidth())
+        val cap = MatchConfig(mode, kind, court, emptyList(), emptyList(), bestOf, points).pointCap
+        Text(
+            "Cách 2 điểm, tối đa $cap · nghỉ giữa set ở điểm ${points / 2 + 1}",
             style = DmType.bodySm, color = TextMuted, modifier = Modifier.padding(top = 6.dp),
         )
         Spacer(Modifier.height(12.dp))

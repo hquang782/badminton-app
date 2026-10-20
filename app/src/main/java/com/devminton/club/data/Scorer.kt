@@ -8,15 +8,21 @@ data class MatchConfig(
     val teamB: List<String>,
     /** Odd number of games; the first to win a majority takes the match. */
     val bestOf: Int = 3,
+    /** Points needed to win a game (21 is standard; 11 and 15 for shorter games). */
+    val points: Int = 21,
 ) {
     val gamesToWin: Int get() = bestOf / 2 + 1
+    /** Score at which the game ends regardless of margin (30 for 21-point games). */
+    val pointCap: Int get() = when (points) { 11 -> 15; 15 -> 21; else -> points + 9 }
+    /** Mid-game interval: 11 in a 21-point game. */
+    val intervalAt: Int get() = points / 2 + 1
     fun team(t: Int) = if (t == 0) teamA else teamB
     fun involves(playerId: String) = playerId in teamA || playerId in teamB
 }
 
 /**
  * Immutable state of a live best-of-N match using BWF rally-point rules:
- * 21 points, win by 2, capped at 30; the server serves from the right court
+ * [MatchConfig.points] points (21 by default), win by 2, capped at [MatchConfig.pointCap]; the server serves from the right court
  * on an even score and from the left on an odd score; in doubles the serving
  * pair swaps courts only when they win a rally on their own serve.
  */
@@ -56,11 +62,14 @@ data class ScoreState(
 
     fun isGamePoint(team: Int): Boolean {
         val mine = score(team); val other = score(1 - team)
-        return !finished && (mine == 29 || (mine >= 20 && mine > other))
+        return !finished && (mine == config.pointCap - 1 || (mine >= config.points - 1 && mine > other))
     }
 
-    /** Interval at 11 in any game; in the deciding game players also change ends. */
-    val atInterval: Boolean get() = (a == 11 && b < 11 && lastRallyTeam == 0) || (b == 11 && a < 11 && lastRallyTeam == 1)
+    /** Interval when a side first reaches [MatchConfig.intervalAt]; in the deciding game players also change ends. */
+    val atInterval: Boolean get() {
+        val at = config.intervalAt
+        return (a == at && b < at && lastRallyTeam == 0) || (b == at && a < at && lastRallyTeam == 1)
+    }
 
     fun point(team: Int): ScoreState {
         if (finished) return this
@@ -82,7 +91,13 @@ data class ScoreState(
 
     fun toggleServe(): ScoreState = copy(servingTeam = 1 - servingTeam)
 
-    private fun gameOver(x: Int, y: Int) = (maxOf(x, y) >= 21 && kotlin.math.abs(x - y) >= 2) || maxOf(x, y) == 30
+    /** Corrects a doubles pair's positions by swapping its two players between the service courts. */
+    fun swapPartners(team: Int): ScoreState =
+        if (config.mode != MatchMode.DOUBLES) this
+        else copy(rightIndex = rightIndex.mapIndexed { i, r -> if (i == team) 1 - r else r })
+
+    private fun gameOver(x: Int, y: Int) =
+        (maxOf(x, y) >= config.points && kotlin.math.abs(x - y) >= 2) || maxOf(x, y) == config.pointCap
 
     fun toRecord(id: String, endedAt: Long) = MatchRecord(
         id = id, mode = config.mode, kind = config.kind, court = config.court,

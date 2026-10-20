@@ -25,6 +25,23 @@ class ScorerTest {
         assertEquals("a2", s3.server)
     }
 
+    @Test fun elevenPointGameIntervalAndCap() {
+        var s = ScoreState(singles.config.copy(points = 11))
+        repeat(6) { s = s.point(0) }
+        assertTrue(s.atInterval) // 6-0
+        s = ScoreState(s.config)
+        repeat(10) { s = s.point(0).point(1) } // 10-10
+        assertTrue(s.isGamePoint(0).not() && s.point(0).isGamePoint(0))
+        repeat(4) { s = s.point(0).point(1) } // 14-14
+        assertEquals(listOf(GameScore(15, 14)), s.point(0).completed)
+    }
+
+    @Test fun swapPartnersOnlyMovesThatPair() {
+        val s = doubles.swapPartners(0)
+        assertEquals("a2", s.server)
+        assertEquals("b1", s.receiver)
+    }
+
     @Test fun singlesSidesFollowScoreParity() {
         val s = singles.points(0, 0, 0)
         assertEquals("a", s.server)
