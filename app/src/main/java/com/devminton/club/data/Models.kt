@@ -1,5 +1,6 @@
 package com.devminton.club.data
 
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -81,6 +82,8 @@ data class MatchRecord(
 data class ClubData(
     val players: List<Player> = emptyList(),
     val matches: List<MatchRecord> = emptyList(),
+    /** Shuttlecocks used per day, keyed by [dayKey]; a shuttle is reused across matches, so it's counted per day. */
+    @SerialName("extraShuttles") val shuttlesByDay: Map<String, Int> = emptyMap(),
 ) {
     private val byId: Map<String, Player> by lazy { players.associateBy { it.id } }
     fun player(id: String): Player? = byId[id]

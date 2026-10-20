@@ -39,7 +39,9 @@ import androidx.compose.material.icons.outlined.AddCircleOutline
 import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.LocalFireDepartment
+import androidx.compose.material.icons.outlined.Remove
 import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -60,12 +62,15 @@ import com.devminton.club.R
 import com.devminton.club.data.ClubData
 import com.devminton.club.data.MatchMode
 import com.devminton.club.data.Player
+import com.devminton.club.data.ShuttleDay
+import com.devminton.club.data.shuttlesOn
 import com.devminton.club.data.startOfToday
 import com.devminton.club.data.statsFor
 import com.devminton.club.ui.components.Avatar
 import com.devminton.club.ui.components.EloDelta
 import com.devminton.club.ui.components.MatchCard
 import com.devminton.club.ui.components.Segmented
+import com.devminton.club.ui.shuttles.tubes
 import com.devminton.club.ui.theme.AccentWash
 import com.devminton.club.ui.theme.Canvas
 import com.devminton.club.ui.theme.DmType
@@ -90,6 +95,8 @@ fun HomeScreen(
     onNewMatch: (MatchMode?) -> Unit,
     onResume: () -> Unit,
     onPlayer: (String) -> Unit,
+    onShuttles: (Int) -> Unit,
+    onShuttleHistory: () -> Unit,
 ) {
     var filter by rememberSaveable { mutableStateOf(FeedFilter.ALL) }
     val today = remember(data) { startOfToday() }
@@ -105,6 +112,7 @@ fun HomeScreen(
             .entries.sortedByDescending { it.value }.take(5)
             .mapNotNull { e -> data.player(e.key)?.let { it to e.value } }
     }
+    val shuttles = remember(data) { data.shuttlesOn(today) }
     val feed = remember(data, filter) {
         data.matches.filter { filter.mode == null || it.mode == filter.mode }.sortedByDescending { it.endedAt }.take(20)
     }
@@ -120,6 +128,7 @@ fun HomeScreen(
                 if (live != null) item { LiveBanner(data, live, onResume) }
                 item { NewMatchActions(onNewMatch) }
                 item { TodayStats(todayMatches.size, todayMatches.size - yesterdayCount, activeToday.size, data.players.size, topStreak) }
+                item { ShuttleCard(shuttles, onShuttles, onShuttleHistory) }
                 if (honours.isNotEmpty()) {
                     item { SmallHeader(Icons.Outlined.LocalFireDepartment, "Vinh danh hôm nay") }
                     items(honours.size) { i ->
@@ -164,6 +173,7 @@ fun HomeScreen(
             if (live != null) item { LiveBanner(data, live, onResume) }
             item { NewMatchActions(onNewMatch) }
             item { TodayStats(todayMatches.size, todayMatches.size - yesterdayCount, activeToday.size, data.players.size, topStreak) }
+            item { ShuttleCard(shuttles, onShuttles, onShuttleHistory) }
             if (honours.isNotEmpty()) {
                 item { SmallHeader(Icons.Outlined.LocalFireDepartment, "Vinh danh hôm nay") }
                 item {
@@ -221,6 +231,37 @@ private fun TodayStats(todayCount: Int, diff: Int, active: Int, members: Int, to
                     Text("${topStreak.second} trận", style = DmType.badge, color = Volt)
                 }
             }
+        }
+    }
+}
+
+/** Today's shuttle count with -/+ to record it; the rest of the card opens the statistics. */
+@Composable
+private fun ShuttleCard(day: ShuttleDay, onChange: (Int) -> Unit, onHistory: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(SurfaceLow)
+            .border(1.dp, Stroke, RoundedCornerShape(12.dp)).clickable(onClick = onHistory).padding(start = 12.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(40.dp).clip(CircleShape).background(AccentWash), contentAlignment = Alignment.Center) {
+            Icon(painterResource(R.drawable.ic_shuttle), null, tint = Volt, modifier = Modifier.size(22.dp))
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text("Cầu dùng hôm nay", style = DmType.bodySm, color = TextMuted)
+            Row(verticalAlignment = Alignment.Bottom) {
+                Text("${day.total}", style = DmType.headlineSm, color = OnSurface)
+                Spacer(Modifier.width(4.dp))
+                Text("quả · ≈ ${tubes(day.tubes)} ống", style = DmType.telemetry, color = TextMuted, maxLines = 1)
+            }
+            Text("Xem thống kê ›", style = DmType.badge, color = Volt)
+        }
+        IconButton(onClick = { onChange(-1) }, enabled = day.total > 0) { Icon(Icons.Outlined.Remove, "Bớt 1 quả cầu") }
+        Box(
+            Modifier.size(48.dp).clip(CircleShape).background(Volt).clickable { onChange(1) },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(Icons.Filled.Add, "Thêm 1 quả cầu", tint = OnVolt)
         }
     }
 }

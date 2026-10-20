@@ -60,7 +60,8 @@ object SampleData {
                 )
             )
         }
-        return data
+        // A couple of shuttles per match, plus warm-up.
+        return data.copy(shuttlesByDay = data.matches.groupBy { dayKey(it.endedAt) }.mapValues { (_, ms) -> ms.size * 2 + 2 })
     }
 
     private fun simulateGames(rnd: Random, pA: Double): List<GameScore> {

@@ -21,6 +21,44 @@ fun startOfToday(): Long = Calendar.getInstance().apply {
     set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
 }.timeInMillis
 
+/** "2026-10-20" for the local day containing [time]; key of [ClubData.shuttlesByDay]. */
+fun dayKey(time: Long = System.currentTimeMillis()): String = Calendar.getInstance().run {
+    timeInMillis = time
+    "%04d-%02d-%02d".format(get(Calendar.YEAR), get(Calendar.MONTH) + 1, get(Calendar.DAY_OF_MONTH))
+}
+
+/** Shuttles in a tube, the unit clubs buy them in. */
+const val SHUTTLES_PER_TUBE = 12
+
+data class ShuttleDay(
+    /** Shuttles used that day. */
+    val total: Int,
+    /** Matches played that day. */
+    val matches: Int,
+) {
+    val tubes: Float get() = total.toFloat() / SHUTTLES_PER_TUBE
+}
+
+/** Shuttle usage of the local day starting at [dayStart]. */
+fun ClubData.shuttlesOn(dayStart: Long): ShuttleDay = ShuttleDay(
+    total = shuttlesByDay[dayKey(dayStart)] ?: 0,
+    matches = matches.count { it.endedAt in dayStart..<dayStart + 86_400_000 },
+)
+
+/** One local day of shuttle usage. */
+data class ShuttleDayAt(val start: Long, val usage: ShuttleDay)
+
+/** Every local day from [since] through today, oldest first, including days without shuttles. */
+fun ClubData.shuttleDays(since: Long, now: Long = System.currentTimeMillis()): List<ShuttleDayAt> {
+    val c = Calendar.getInstance().apply { timeInMillis = since }
+    val days = mutableListOf<ShuttleDayAt>()
+    while (c.timeInMillis <= now) {
+        days += ShuttleDayAt(c.timeInMillis, shuttlesOn(c.timeInMillis))
+        c.add(Calendar.DAY_OF_YEAR, 1)
+    }
+    return days
+}
+
 data class PlayerStats(
     val played: Int,
     val wins: Int,

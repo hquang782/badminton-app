@@ -55,12 +55,14 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.devminton.club.data.MatchMode
+import com.devminton.club.data.dayKey
 import com.devminton.club.ui.home.HomeScreen
 import com.devminton.club.ui.leaderboard.LeaderboardScreen
 import com.devminton.club.ui.live.LiveMatchScreen
 import com.devminton.club.ui.members.MembersScreen
 import com.devminton.club.ui.profile.ProfileScreen
 import com.devminton.club.ui.setup.MatchSetupScreen
+import com.devminton.club.ui.shuttles.ShuttleScreen
 import com.devminton.club.ui.theme.Canvas
 import com.devminton.club.ui.theme.DevmintonTheme
 import com.devminton.club.ui.theme.DmType
@@ -127,6 +129,8 @@ private fun App(vm: MainViewModel) {
                         onNewMatch = { mode -> nav.navigate(if (mode == null) Tab.MATCH.route else Tab.MATCH.route + "?m=${mode.name}") },
                         onResume = { nav.navigate("live") },
                         onPlayer = ::openProfile,
+                        onShuttles = { vm.addShuttles(dayKey(), it) },
+                        onShuttleHistory = { nav.navigate("shuttles") },
                     )
                 }
                 composable(
@@ -165,6 +169,9 @@ private fun App(vm: MainViewModel) {
                             )
                         }
                     }
+                }
+                composable("shuttles") {
+                    ShuttleScreen(data, onBack = { nav.popBackStack() }, onShuttles = vm::addShuttles)
                 }
                 composable(Tab.RANKING.route) { LeaderboardScreen(data, ::openProfile) }
                 composable(Tab.MEMBERS.route) {
@@ -210,7 +217,8 @@ private fun NavHostController.openTab(tab: Tab) = navigate(tab.route) {
 }
 
 private fun Tab.isSelected(route: String?) =
-    route?.substringBefore('?') == this.route || (this == Tab.MEMBERS && route?.startsWith("profile") == true)
+    route?.substringBefore('?') == this.route || (this == Tab.MEMBERS && route?.startsWith("profile") == true) ||
+        (this == Tab.HOME && route == "shuttles")
 
 @Composable
 private fun SideRail(nav: NavHostController, route: String?) {

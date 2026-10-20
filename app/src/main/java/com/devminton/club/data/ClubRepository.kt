@@ -67,6 +67,12 @@ class ClubRepository(context: Context) {
 
     fun recordMatch(match: MatchRecord) = mutate { it.withMatch(match) }
 
+    /** Adds [delta] (may be negative) to the day's shuttle count, never below zero. */
+    fun addShuttles(day: String, delta: Int) = mutate {
+        val n = ((it.shuttlesByDay[day] ?: 0) + delta).coerceAtLeast(0)
+        it.copy(shuttlesByDay = if (n == 0) it.shuttlesByDay - day else it.shuttlesByDay + (day to n))
+    }
+
     fun resetToSample() = mutate { SampleData.build() }
 
     fun clearAll() = mutate { ClubData() }

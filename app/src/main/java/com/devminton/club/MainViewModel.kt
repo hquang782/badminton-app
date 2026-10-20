@@ -75,6 +75,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun swapSides() = _live.update { it?.copy(sidesSwapped = !it.sidesSwapped) }
 
+    /** Shuttles used on [day], a [dayKey]. */
+    fun addShuttles(day: String, delta: Int) = repo.addShuttles(day, delta)
+
     fun cancelMatch() {
         history.clear()
         _live.value = null
