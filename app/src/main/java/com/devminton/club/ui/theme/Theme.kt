@@ -3,18 +3,19 @@ package com.devminton.club.ui.theme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
-import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 
-private fun darkColors(accent: Accent) = darkColorScheme(
+private fun lightColors(accent: Accent) = lightColorScheme(
     primary = accent.primary,
     onPrimary = accent.onPrimary,
     primaryContainer = accent.primary,
     onPrimaryContainer = accent.onPrimary,
     secondary = Cyan,
-    onSecondary = Canvas,
+    onSecondary = Color.White,
     tertiary = Peach,
     background = Canvas,
     onBackground = OnSurface,
@@ -41,10 +42,10 @@ private val AppShapes = Shapes(
 )
 
 @Composable
-fun DevmintonTheme(accent: Accent = Accent.VOLT, content: @Composable () -> Unit) {
+fun DevmintonTheme(accent: Accent = Accent.RED, content: @Composable () -> Unit) {
     CompositionLocalProvider(LocalAccent provides accent) {
         MaterialTheme(
-            colorScheme = darkColors(accent),
+            colorScheme = lightColors(accent),
             typography = AppTypography,
             shapes = AppShapes,
             content = content,

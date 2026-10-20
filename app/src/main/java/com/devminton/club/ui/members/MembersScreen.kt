@@ -51,6 +51,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.devminton.club.data.ClubData
 import com.devminton.club.data.Elo
+import com.devminton.club.data.Player
 import com.devminton.club.data.statsFor
 import com.devminton.club.ui.components.Avatar
 import com.devminton.club.ui.components.DmCard
@@ -157,7 +158,7 @@ fun MembersScreen(
     }
 
     if (picking) AccentDialog(accent, onPick = onAccent, onDismiss = { picking = false })
-    if (adding) AddMemberDialog(onDismiss = { adding = false }, onSave = { a, b, c, d -> onAdd(a, b, c, d); adding = false })
+    if (adding) MemberDialog(null, onDismiss = { adding = false }, onSave = { a, b, c, d -> onAdd(a, b, c, d); adding = false })
     confirm?.let { (msg, action) ->
         AlertDialog(
             onDismissRequest = { confirm = null },
@@ -169,15 +170,16 @@ fun MembersScreen(
     }
 }
 
+/** Add form when [editing] is null, otherwise edits that member's details. */
 @Composable
-private fun AddMemberDialog(onDismiss: () -> Unit, onSave: (String, String, String, String) -> Unit) {
-    var name by remember { mutableStateOf("") }
-    var nick by remember { mutableStateOf("") }
-    var style by remember { mutableStateOf("") }
-    var racket by remember { mutableStateOf("") }
+fun MemberDialog(editing: Player?, onDismiss: () -> Unit, onSave: (String, String, String, String) -> Unit) {
+    var name by remember { mutableStateOf(editing?.name.orEmpty()) }
+    var nick by remember { mutableStateOf(editing?.nickname.orEmpty()) }
+    var style by remember { mutableStateOf(editing?.style.orEmpty()) }
+    var racket by remember { mutableStateOf(editing?.racket.orEmpty()) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Thêm thành viên", style = DmType.headlineSm) },
+        title = { Text(if (editing == null) "Thêm thành viên" else "Sửa thông tin", style = DmType.headlineSm) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(
@@ -188,7 +190,7 @@ private fun AddMemberDialog(onDismiss: () -> Unit, onSave: (String, String, Stri
                 ).forEach { (label, value, set) ->
                     OutlinedTextField(value, set, label = { Text(label) }, singleLine = true, colors = fieldColors(), modifier = Modifier.fillMaxWidth())
                 }
-                Text("Elo khởi điểm: ${Elo.START}", style = DmType.badge, color = TextMuted)
+                if (editing == null) Text("Elo khởi điểm: ${Elo.START}", style = DmType.badge, color = TextMuted)
             }
         },
         confirmButton = {
@@ -270,7 +272,7 @@ private fun AccentDialog(current: Accent, onPick: (Accent) -> Unit, onDismiss: (
                     }
                 }
                 if (accent.lowContrast) {
-                    Text("Màu này khá tối, chữ và icon sẽ khó đọc trên nền tối.", style = DmType.badge, color = CourtOrange)
+                    Text("Màu này khá nhạt, chữ và icon sẽ khó đọc trên nền trắng.", style = DmType.badge, color = CourtOrange)
                 }
             }
         },

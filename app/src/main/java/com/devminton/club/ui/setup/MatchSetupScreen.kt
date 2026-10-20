@@ -69,16 +69,19 @@ fun MatchSetupScreen(
     data: ClubData,
     live: LiveUi?,
     preselect: String?,
+    initialMode: MatchMode? = null,
     onResume: () -> Unit,
     onStart: (MatchConfig) -> Unit,
 ) {
-    var mode by rememberSaveable { mutableStateOf(MatchMode.DOUBLES) }
+    var mode by rememberSaveable { mutableStateOf(initialMode ?: MatchMode.DOUBLES) }
     var kind by rememberSaveable { mutableStateOf(if (preselect != null) MatchKind.CHALLENGE else MatchKind.RANKED) }
     var court by rememberSaveable { mutableStateOf(1) }
     var bestOf by rememberSaveable { mutableStateOf(3) }
     // Slots: A1, A2, B1, B2 (singles uses A1 and B1 only).
     val slots = remember { mutableStateListOf<String?>(null, null, null, null) }
     LaunchedEffect(preselect) { if (preselect != null && preselect !in slots) slots[0] = preselect }
+    // Free slots held by members deleted since they were picked.
+    LaunchedEffect(data) { slots.indices.forEach { if (slots[it]?.let(data::player) == null) slots[it] = null } }
 
     val usedSlots = if (mode == MatchMode.SINGLES) listOf(0, 2) else listOf(0, 1, 2, 3)
     val ready = usedSlots.all { slots[it] != null }

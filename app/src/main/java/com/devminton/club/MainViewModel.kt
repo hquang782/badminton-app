@@ -30,7 +30,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private val prefs = app.getSharedPreferences("settings", Application.MODE_PRIVATE)
     private val _accent = MutableStateFlow(
-        if (prefs.contains("accent_argb")) Accent(Color(prefs.getInt("accent_argb", 0))) else Accent.VOLT
+        if (prefs.contains("accent_argb")) Accent(Color(prefs.getInt("accent_argb", 0))) else Accent.RED
     )
     val accent: StateFlow<Accent> = _accent.asStateFlow()
 
@@ -84,6 +84,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun addPlayer(name: String, nickname: String, style: String, racket: String) =
         repo.addPlayer(name, nickname, style, racket)
+
+    fun updatePlayer(id: String, name: String, nickname: String, style: String, racket: String) =
+        repo.updatePlayer(id, name, nickname, style, racket)
+
+    /** Members of the match in progress can't be deleted: scoring still needs their ratings. */
+    fun deletePlayer(id: String) {
+        if (_live.value?.state?.config?.involves(id) != true) repo.deletePlayer(id)
+    }
 
     fun resetSample() = repo.resetToSample()
     fun clearAll() = repo.clearAll()

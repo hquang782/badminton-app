@@ -55,6 +55,16 @@ class ClubRepository(context: Context) {
         ))
     }
 
+    fun updatePlayer(id: String, name: String, nickname: String, style: String, racket: String) = mutate {
+        it.copy(players = it.players.map { p ->
+            if (p.id != id) p
+            else p.copy(name = name.trim(), nickname = nickname.trim(), style = style.trim(), racket = racket.trim())
+        })
+    }
+
+    /** Removes the member; their past matches stay so other players' Elo history is unchanged. */
+    fun deletePlayer(id: String) = mutate { it.copy(players = it.players.filterNot { p -> p.id == id }) }
+
     fun recordMatch(match: MatchRecord) = mutate { it.withMatch(match) }
 
     fun resetToSample() = mutate { SampleData.build() }

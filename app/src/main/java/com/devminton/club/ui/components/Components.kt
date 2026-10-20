@@ -36,6 +36,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -63,6 +64,7 @@ import com.devminton.club.ui.theme.SurfaceHigh
 import com.devminton.club.ui.theme.SurfaceLow
 import com.devminton.club.ui.theme.TextMuted
 import com.devminton.club.ui.theme.Volt
+import com.devminton.club.ui.theme.Win
 import java.util.concurrent.TimeUnit
 
 /** Layer-1 card: surface with a razor-thin stroke and optional left accent bar. */
@@ -95,7 +97,7 @@ fun MonoChip(text: String, color: Color = Volt, filled: Boolean = false, modifie
     Text(
         text.uppercase(),
         style = DmType.badge,
-        color = if (filled) com.devminton.club.ui.theme.OnVolt else color,
+        color = if (filled) (if (color.luminance() > 0.5f) OnSurface else Color.White) else color,
         modifier = modifier
             .clip(RoundedCornerShape(6.dp))
             .background(if (filled) color else color.copy(alpha = 0.12f))
@@ -127,12 +129,12 @@ fun SectionHeader(icon: ImageVector, title: String, trailing: @Composable RowSco
 fun tierColor(tier: Tier): Color = when (tier) {
     Tier.DIAMOND -> Volt
     Tier.PLATINUM -> Cyan
-    Tier.GOLD -> Color(0xFFFACC15)
-    Tier.SILVER -> Color(0xFFB0BEC5)
+    Tier.GOLD -> Color(0xFFCA8A04)
+    Tier.SILVER -> Color(0xFF64748B)
     Tier.BRONZE -> Peach
 }
 
-private val avatarPalette = listOf(Accent.VOLT.primary, Cyan, Peach, Color(0xFFC084FC), Color(0xFF34D399), Color(0xFFFACC15))
+private val avatarPalette = listOf(Accent.RED.primary, Cyan, Peach, Color(0xFFA855F7), Color(0xFF10B981), Color(0xFFEAB308))
 
 fun initials(name: String) = name.trim().split(" ").filter { it.isNotEmpty() }.takeLast(2)
     .joinToString("") { it.first().uppercase() }
@@ -165,7 +167,7 @@ fun Avatar(player: Player?, size: Dp = 44.dp, ring: Color? = null) {
 @Composable
 fun EloDelta(delta: Int, style: TextStyle = DmType.telemetry, showIcon: Boolean = false) {
     val color = when {
-        delta > 0 -> Volt
+        delta > 0 -> Win
         delta < 0 -> Loss
         else -> TextMuted
     }
@@ -237,10 +239,10 @@ fun FormStrip(form: List<Boolean>, modifier: Modifier = Modifier) {
         form.forEach { won ->
             Box(
                 Modifier.size(22.dp).clip(RoundedCornerShape(4.dp))
-                    .background(if (won) Volt else Loss.copy(alpha = 0.25f)),
+                    .background(if (won) Win else Loss.copy(alpha = 0.15f)),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(if (won) "W" else "L", style = DmType.badge, color = if (won) com.devminton.club.ui.theme.OnVolt else Loss)
+                Text(if (won) "W" else "L", style = DmType.badge, color = if (won) Color.White else Loss)
             }
         }
     }

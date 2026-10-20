@@ -33,9 +33,9 @@ enum class MatchMode(val label: String, val code: String) {
 
 @Serializable
 enum class MatchKind(val label: String, val rated: Boolean) {
-    RANKED("RANKED", true),
-    CHALLENGE("CHALLENGE", true),
-    FRIENDLY("FRIENDLY", false),
+    RANKED("Xếp hạng", true),
+    CHALLENGE("Thách đấu", true),
+    FRIENDLY("Giao hữu", false),
 }
 
 @Serializable
@@ -84,5 +84,5 @@ data class ClubData(
 ) {
     private val byId: Map<String, Player> by lazy { players.associateBy { it.id } }
     fun player(id: String): Player? = byId[id]
-    fun names(ids: List<String>) = ids.joinToString(" & ") { player(it)?.shortName ?: "?" }
+    fun names(ids: List<String>) = ids.joinToString(" & ") { player(it)?.shortName ?: "Đã xóa" }
 }

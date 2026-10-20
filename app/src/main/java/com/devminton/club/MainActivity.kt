@@ -37,6 +37,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.devminton.club.data.MatchMode
 import com.devminton.club.ui.home.HomeScreen
 import com.devminton.club.ui.leaderboard.LeaderboardScreen
 import com.devminton.club.ui.live.LiveMatchScreen
@@ -58,8 +59,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge(
-            statusBarStyle = SystemBarStyle.dark(Canvas.toArgb()),
-            navigationBarStyle = SystemBarStyle.dark(SurfaceLowest.toArgb()),
+            statusBarStyle = SystemBarStyle.light(Canvas.toArgb(), Canvas.toArgb()),
+            navigationBarStyle = SystemBarStyle.light(SurfaceLowest.toArgb(), SurfaceLowest.toArgb()),
         )
         setContent {
             val accent by vm.accent.collectAsStateWithLifecycle()
@@ -96,14 +97,23 @@ private fun App(vm: MainViewModel) {
                 .then(if (showBar) Modifier.statusBarsPadding() else Modifier),
         ) {
             composable(Tab.HOME.route) {
-                HomeScreen(data, live != null, onQuickMatch = { nav.navigate(if (live != null) "live" else Tab.MATCH.route) }, onPlayer = ::openProfile)
+                HomeScreen(
+                    data, live,
+                    onNewMatch = { mode -> nav.navigate(if (mode == null) Tab.MATCH.route else Tab.MATCH.route + "?m=${mode.name}") },
+                    onResume = { nav.navigate("live") },
+                    onPlayer = ::openProfile,
+                )
             }
             composable(
-                Tab.MATCH.route + "?p={p}",
-                arguments = listOf(navArgument("p") { type = NavType.StringType; nullable = true }),
+                Tab.MATCH.route + "?p={p}&m={m}",
+                arguments = listOf(
+                    navArgument("p") { type = NavType.StringType; nullable = true },
+                    navArgument("m") { type = NavType.StringType; nullable = true },
+                ),
             ) { e ->
                 MatchSetupScreen(
                     data, live, preselect = e.arguments?.getString("p"),
+                    initialMode = e.arguments?.getString("m")?.let { m -> MatchMode.entries.firstOrNull { it.name == m } },
                     onResume = { nav.navigate("live") },
                     onStart = { vm.startMatch(it); nav.navigate("live") },
                 )
@@ -136,11 +146,14 @@ private fun App(vm: MainViewModel) {
                 MembersScreen(data, ::openProfile, vm::addPlayer, vm::resetSample, vm::clearAll, accent, vm::setAccent)
             }
             composable("profile/{id}") { e ->
+                val id = e.arguments?.getString("id").orEmpty()
                 ProfileScreen(
-                    data, e.arguments?.getString("id").orEmpty(),
+                    data, id,
                     onBack = { nav.popBackStack() },
-                    onPlayer = { if (it != e.arguments?.getString("id")) openProfile(it) },
+                    onPlayer = { if (it != id) openProfile(it) },
                     onChallenge = { nav.navigate(Tab.MATCH.route + "?p=$it") },
+                    onEdit = { name, nick, style, racket -> vm.updatePlayer(id, name, nick, style, racket) },
+                    onDelete = if (live?.state?.config?.involves(id) == true) null else ({ nav.popBackStack(); vm.deletePlayer(id) }),
                 )
             }
         }

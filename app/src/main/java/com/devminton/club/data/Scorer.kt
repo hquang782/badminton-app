@@ -11,6 +11,7 @@ data class MatchConfig(
 ) {
     val gamesToWin: Int get() = bestOf / 2 + 1
     fun team(t: Int) = if (t == 0) teamA else teamB
+    fun involves(playerId: String) = playerId in teamA || playerId in teamB
 }
 
 /**

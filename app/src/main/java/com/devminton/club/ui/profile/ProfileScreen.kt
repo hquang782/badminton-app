@@ -21,21 +21,29 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.Bolt
+import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Diamond
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Favorite
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.People
 import androidx.compose.material.icons.outlined.SportsTennis
 import androidx.compose.material.icons.outlined.SportsKabaddi
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
+import com.devminton.club.ui.members.MemberDialog
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -77,9 +85,19 @@ import com.devminton.club.ui.theme.SurfaceContainer
 import com.devminton.club.ui.theme.SurfaceHigh
 import com.devminton.club.ui.theme.TextMuted
 import com.devminton.club.ui.theme.Volt
+import com.devminton.club.ui.theme.Win
 
 @Composable
-fun ProfileScreen(data: ClubData, playerId: String, onBack: () -> Unit, onPlayer: (String) -> Unit, onChallenge: (String) -> Unit) {
+fun ProfileScreen(
+    data: ClubData,
+    playerId: String,
+    onBack: () -> Unit,
+    onPlayer: (String) -> Unit,
+    onChallenge: (String) -> Unit,
+    onEdit: (name: String, nickname: String, style: String, racket: String) -> Unit,
+    /** Null while the member plays in the match in progress, so they can't be deleted. */
+    onDelete: (() -> Unit)?,
+) {
     val player = data.player(playerId) ?: run {
         Text("Không tìm thấy thành viên", color = TextMuted, modifier = Modifier.padding(24.dp)); return
     }
@@ -91,6 +109,28 @@ fun ProfileScreen(data: ClubData, playerId: String, onBack: () -> Unit, onPlayer
     val rivals = remember(data, playerId) { data.rivalsOf(playerId).take(3) }
     val recent = remember(data, playerId) { data.matchesOf(playerId).asReversed().take(5) }
     val tier = Elo.tier(player.elo)
+    var editing by remember { mutableStateOf(false) }
+    var deleting by remember { mutableStateOf(false) }
+
+    if (editing) MemberDialog(player, onDismiss = { editing = false }, onSave = { a, b, c, d -> onEdit(a, b, c, d); editing = false })
+    if (deleting) {
+        AlertDialog(
+            onDismissRequest = { deleting = false },
+            title = { Text(if (onDelete != null) "Xóa ${player.name}?" else "Chưa thể xóa", style = DmType.headlineSm) },
+            text = {
+                Text(
+                    if (onDelete != null) "Thành viên sẽ bị xóa khỏi CLB và bảng xếp hạng. Các trận đã đấu vẫn được giữ, tên hiển thị là \"Đã xóa\". Không thể hoàn tác."
+                    else "${player.shortName} đang thi đấu trong trận chưa kết thúc. Hãy kết thúc hoặc hủy trận trước khi xóa.",
+                )
+            },
+            confirmButton = {
+                if (onDelete != null) TextButton(onClick = { deleting = false; onDelete() }) { Text("Xóa", color = Loss) }
+                else TextButton(onClick = { deleting = false }) { Text("Đã hiểu") }
+            },
+            dismissButton = { if (onDelete != null) TextButton(onClick = { deleting = false }) { Text("Hủy") } },
+            containerColor = SurfaceHigh,
+        )
+    }
 
     LazyColumn(
         Modifier.fillMaxSize(),
@@ -100,7 +140,9 @@ fun ProfileScreen(data: ClubData, playerId: String, onBack: () -> Unit, onPlayer
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Quay lại", tint = OnSurface) }
-                Text("Hồ sơ thành viên", style = DmType.headlineSm, color = OnSurface)
+                Text("Hồ sơ thành viên", style = DmType.headlineSm, color = OnSurface, modifier = Modifier.weight(1f))
+                IconButton(onClick = { editing = true }) { Icon(Icons.Outlined.Edit, "Sửa thông tin", tint = OnSurface) }
+                IconButton(onClick = { deleting = true }) { Icon(Icons.Outlined.Delete, "Xóa thành viên", tint = Loss) }
             }
         }
         item {
@@ -155,13 +197,13 @@ fun ProfileScreen(data: ClubData, playerId: String, onBack: () -> Unit, onPlayer
             DmCard(Modifier.fillMaxWidth()) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Label("Phong độ gần đây", modifier = Modifier.weight(1f))
-                    if (stats.streak >= 3) MonoChip("On fire", color = Peach)
+                    if (stats.streak >= 3) MonoChip("Phong độ cao", color = Peach)
                 }
                 Spacer(Modifier.height(6.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         "${kotlin.math.abs(stats.streak)}", style = DmType.headlineXl,
-                        color = if (stats.streak >= 0) Volt else Loss,
+                        color = if (stats.streak >= 0) Win else Loss,
                     )
                     Spacer(Modifier.width(6.dp))
                     Text(if (stats.streak >= 0) "trận thắng liên tiếp" else "trận thua liên tiếp", style = DmType.bodyMd, color = TextMuted)
@@ -298,9 +340,9 @@ private fun RelationCard(
 private fun RecentMatch(data: ClubData, playerId: String, m: MatchRecord) {
     val won = m.won(playerId)
     val mine = m.teamOf(playerId)
-    DmCard(Modifier.fillMaxWidth(), accent = if (won) Volt else Loss, contentPadding = 12.dp) {
+    DmCard(Modifier.fillMaxWidth(), accent = if (won) Win else Loss, contentPadding = 12.dp) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            MonoChip(if (won) "Thắng" else "Thua", color = if (won) Volt else Loss)
+            MonoChip(if (won) "Thắng" else "Thua", color = if (won) Win else Loss)
             Spacer(Modifier.width(8.dp))
             Text(
                 "${data.names(if (mine == 0) m.teamA else m.teamB)} vs ${data.names(m.opponentsOf(playerId))}",
