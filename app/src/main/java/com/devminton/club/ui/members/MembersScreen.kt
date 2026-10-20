@@ -26,6 +26,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.FileDownload
+import androidx.compose.material.icons.outlined.FileUpload
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.PersonAdd
 import androidx.compose.material.icons.outlined.Search
@@ -79,8 +81,11 @@ fun MembersScreen(
     data: ClubData,
     onPlayer: (String) -> Unit,
     onAdd: (name: String, nickname: String, style: String, racket: String) -> Unit,
-    onResetSample: () -> Unit,
+    /** Null in release builds, which ship without demo data. */
+    onResetSample: (() -> Unit)?,
     onClearAll: () -> Unit,
+    onExport: () -> Unit,
+    onImport: () -> Unit,
     accent: Accent,
     onAccent: (Accent) -> Unit,
     /** Profile pane shown beside the list on wide screens: (selected id, select another member). */
@@ -117,7 +122,17 @@ fun MembersScreen(
                             IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, "Tùy chọn", tint = OnSurface) }
                             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                                 DropdownMenuItem(text = { Text("Màu chủ đạo") }, onClick = { menu = false; picking = true })
-                                DropdownMenuItem(text = { Text("Khôi phục dữ liệu mẫu") }, onClick = {
+                                DropdownMenuItem(
+                                    text = { Text("Xuất dữ liệu ra file") },
+                                    leadingIcon = { Icon(Icons.Outlined.FileUpload, null) },
+                                    onClick = { menu = false; onExport() },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Nhập dữ liệu từ file") },
+                                    leadingIcon = { Icon(Icons.Outlined.FileDownload, null) },
+                                    onClick = { menu = false; onImport() },
+                                )
+                                if (onResetSample != null) DropdownMenuItem(text = { Text("Khôi phục dữ liệu mẫu") }, onClick = {
                                     menu = false; confirm = "Thay toàn bộ dữ liệu bằng dữ liệu mẫu?" to onResetSample
                                 })
                                 DropdownMenuItem(text = { Text("Xóa toàn bộ dữ liệu", color = CourtOrange) }, onClick = {

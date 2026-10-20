@@ -1,6 +1,7 @@
 package com.devminton.club.data
 
 import android.content.Context
+import com.devminton.club.BuildConfig
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -25,9 +26,15 @@ class ClubRepository(context: Context) {
     private val _data = MutableStateFlow(load())
     val data: StateFlow<ClubData> = _data.asStateFlow()
 
-    private fun load(): ClubData =
-        runCatching { json.decodeFromString<ClubData>(file.readText()) }.getOrNull()
-            ?: SampleData.build().also { persist(it) }
+    private fun load(): ClubData {
+        if (file.exists()) {
+            runCatching { json.decodeFromString<ClubData>(file.readText()) }.onSuccess { return it }
+            // Unreadable: keep the file aside rather than overwrite the club's only copy.
+            file.copyTo(File(file.parentFile, "club.broken-${System.currentTimeMillis()}.json"))
+        }
+        // Debug builds start with a demo club; release builds start empty.
+        return (if (BuildConfig.DEBUG) SampleData.build() else ClubData()).also { persist(it) }
+    }
 
     private fun persist(data: ClubData) {
         scope.launch {
@@ -72,6 +79,9 @@ class ClubRepository(context: Context) {
         val n = ((it.shuttlesByDay[day] ?: 0) + delta).coerceAtLeast(0)
         it.copy(shuttlesByDay = if (n == 0) it.shuttlesByDay - day else it.shuttlesByDay + (day to n))
     }
+
+    /** Replaces everything with imported data. */
+    fun replaceAll(data: ClubData) = mutate { data }
 
     fun resetToSample() = mutate { SampleData.build() }
 

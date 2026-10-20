@@ -60,6 +60,7 @@ import com.devminton.club.ui.home.HomeScreen
 import com.devminton.club.ui.leaderboard.LeaderboardScreen
 import com.devminton.club.ui.live.LiveMatchScreen
 import com.devminton.club.ui.members.MembersScreen
+import com.devminton.club.ui.members.backupActions
 import com.devminton.club.ui.profile.ProfileScreen
 import com.devminton.club.ui.setup.MatchSetupScreen
 import com.devminton.club.ui.shuttles.ShuttleScreen
@@ -176,8 +177,9 @@ private fun App(vm: MainViewModel) {
                 composable(Tab.RANKING.route) { LeaderboardScreen(data, ::openProfile) }
                 composable(Tab.MEMBERS.route) {
                     val accent by vm.accent.collectAsStateWithLifecycle()
+                    val backup = backupActions(vm, data, live)
                     MembersScreen(
-                        data, ::openProfile, vm::addPlayer, vm::resetSample, vm::clearAll, accent, vm::setAccent,
+                        data, ::openProfile, vm::addPlayer, if (BuildConfig.DEBUG) vm::resetSample else null, vm::clearAll, backup.export, backup.import, accent, vm::setAccent,
                         detail = { id, select -> ProfilePane(vm, nav, data, live, id, onBack = null, onPlayer = select, onDeleted = {}) },
                     )
                 }

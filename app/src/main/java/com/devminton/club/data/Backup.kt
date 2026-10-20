@@ -36,12 +36,15 @@ object Backup {
             root["app"]?.jsonPrimitive?.content == BackupFile.APP -> {
                 val version = root["version"]?.jsonPrimitive?.int ?: 0
                 require(version <= BackupFile.VERSION) { "File được xuất từ phiên bản app mới hơn, hãy cập nhật app" }
-                json.decodeFromJsonElement<BackupFile>(root)
+                readOrFail { json.decodeFromJsonElement<BackupFile>(root) }
             }
-            "players" in root -> BackupFile(exportedAt = 0, data = json.decodeFromJsonElement<ClubData>(JsonObject(root)))
+            "players" in root -> BackupFile(exportedAt = 0, data = readOrFail { json.decodeFromJsonElement<ClubData>(JsonObject(root)) })
             else -> throw IllegalArgumentException("File không phải dữ liệu Devminton")
         }
         require(file.data.players.distinctBy { it.id }.size == file.data.players.size) { "File có thành viên bị trùng mã" }
         return file
     }
+
+    private inline fun <T> readOrFail(block: () -> T): T =
+        runCatching(block).getOrElse { throw IllegalArgumentException("Dữ liệu trong file bị lỗi hoặc thiếu") }
 }

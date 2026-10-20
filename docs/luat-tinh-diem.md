@@ -15,7 +15,7 @@ Mã nguồn tương ứng: [`Scorer.kt`](../app/src/main/java/com/devminton/club
 
 | Thiết lập   | Lựa chọn                  | Mặc định |
 |-------------|---------------------------|----------|
-| Số set      | 1 set, Bo3, Bo5           | Bo3      |
+| Số set      | 1 set, Bo3, Bo5           | 1 set    |
 | Điểm mỗi set | 11, 15, 21               | 21       |
 
 Đội thắng trước quá nửa số set thì thắng trận: Bo3 cần 2 set, Bo5 cần 3 set.

@@ -87,7 +87,7 @@ fun MatchSetupScreen(
     var mode by rememberSaveable { mutableStateOf(initialMode ?: MatchMode.DOUBLES) }
     var kind by rememberSaveable { mutableStateOf(if (preselect != null) MatchKind.CHALLENGE else MatchKind.RANKED) }
     var court by rememberSaveable { mutableStateOf(1) }
-    var bestOf by rememberSaveable { mutableStateOf(3) }
+    var bestOf by rememberSaveable { mutableStateOf(1) }
     var points by rememberSaveable { mutableStateOf(21) }
     // Slots: A1, A2, B1, B2 (singles uses A1 and B1 only).
     val slots = rememberSaveable(saver = listSaver(save = { it.toList() }, restore = { it.toMutableStateList() })) {

@@ -1,19 +1,24 @@
 package com.devminton.club
 
 import android.app.Application
+import android.net.Uri
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.lifecycle.AndroidViewModel
+import com.devminton.club.data.Backup
+import com.devminton.club.data.BackupFile
 import com.devminton.club.data.ClubData
 import com.devminton.club.data.ClubRepository
 import com.devminton.club.data.MatchConfig
 import com.devminton.club.data.MatchRecord
 import com.devminton.club.data.ScoreState
 import com.devminton.club.ui.theme.Accent
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.withContext
 import java.util.UUID
 
 data class LiveUi(
@@ -102,6 +107,23 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Members of the match in progress can't be deleted: scoring still needs their ratings. */
     fun deletePlayer(id: String) {
         if (_live.value?.state?.config?.involves(id) != true) repo.deletePlayer(id)
+    }
+
+    suspend fun exportTo(uri: Uri) = withContext(Dispatchers.IO) {
+        val text = Backup.encode(data.value)
+        getApplication<Application>().contentResolver.openOutputStream(uri, "wt")!!.use { it.write(text.toByteArray()) }
+    }
+
+    /** Reads and validates a backup without applying it, so the user can confirm first. */
+    suspend fun readBackup(uri: Uri): BackupFile = withContext(Dispatchers.IO) {
+        val text = getApplication<Application>().contentResolver.openInputStream(uri)!!.use { it.readBytes().decodeToString() }
+        Backup.decode(text)
+    }
+
+    /** Replaces all club data; a match in progress is dropped since its players may not exist any more. */
+    fun importBackup(file: BackupFile) {
+        cancelMatch()
+        repo.replaceAll(file.data)
     }
 
     fun resetSample() = repo.resetToSample()
