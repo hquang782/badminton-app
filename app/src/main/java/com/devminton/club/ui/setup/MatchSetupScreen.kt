@@ -75,6 +75,7 @@ fun MatchSetupScreen(
     var mode by rememberSaveable { mutableStateOf(MatchMode.DOUBLES) }
     var kind by rememberSaveable { mutableStateOf(if (preselect != null) MatchKind.CHALLENGE else MatchKind.RANKED) }
     var court by rememberSaveable { mutableStateOf(1) }
+    var bestOf by rememberSaveable { mutableStateOf(3) }
     // Slots: A1, A2, B1, B2 (singles uses A1 and B1 only).
     val slots = remember { mutableStateListOf<String?>(null, null, null, null) }
     LaunchedEffect(preselect) { if (preselect != null && preselect !in slots) slots[0] = preselect }
@@ -127,8 +128,13 @@ fun MatchSetupScreen(
                 Label("Loại trận")
                 Spacer(Modifier.height(6.dp))
                 Segmented(MatchKind.entries, kind, { it.label }, { kind = it }, Modifier.fillMaxWidth())
+                Spacer(Modifier.height(12.dp))
+                Label("Số set")
+                Spacer(Modifier.height(6.dp))
+                Segmented(listOf(1, 3, 5), bestOf, { if (it == 1) "1 set" else "Bo$it" }, { bestOf = it }, Modifier.fillMaxWidth())
                 Text(
-                    if (kind.rated) "Best of 3 · tính điểm Elo" else "Best of 3 · giao hữu, không tính Elo",
+                    (if (bestOf == 1) "1 set duy nhất" else "Best of $bestOf · thắng ${bestOf / 2 + 1} set") +
+                        if (kind.rated) " · tính điểm Elo" else " · giao hữu, không tính Elo",
                     style = DmType.bodySm, color = TextMuted, modifier = Modifier.padding(top = 6.dp),
                 )
                 Spacer(Modifier.height(12.dp))
@@ -188,7 +194,7 @@ fun MatchSetupScreen(
         Box(Modifier.fillMaxWidth().background(Canvas).padding(horizontal = 16.dp, vertical = 10.dp)) {
             Button(
                 onClick = {
-                    onStart(MatchConfig(mode, kind, court, teamA, teamB))
+                    onStart(MatchConfig(mode, kind, court, teamA, teamB, bestOf))
                     for (i in slots.indices) slots[i] = null
                 },
                 enabled = ready,

@@ -11,11 +11,11 @@ object Elo {
 
     /**
      * Rating change for team A (team B gets the negation). Team rating is the
-     * average of its players; a 2-0 win counts slightly more than a 2-1 win.
+     * average of its players; a sweep (2-0, 3-0) counts slightly more than a contested win.
      */
-    fun delta(teamA: List<Int>, teamB: List<Int>, aWon: Boolean, gameMargin: Int): Int {
+    fun delta(teamA: List<Int>, teamB: List<Int>, aWon: Boolean, sweep: Boolean): Int {
         val e = expected(teamA.average(), teamB.average())
-        val margin = if (gameMargin >= 2) 1.15 else 1.0
+        val margin = if (sweep) 1.15 else 1.0
         return (K * margin * ((if (aWon) 1.0 else 0.0) - e)).roundToInt()
     }
 
@@ -35,11 +35,11 @@ fun ClubData.withMatch(match: MatchRecord): ClubData {
     if (!match.kind.rated) return copy(matches = matches + match)
 
     val aWon = match.winner == 0
-    val margin = kotlin.math.abs(match.gamesA - match.gamesB)
+    val sweep = match.games.isSweep
     fun ratings(ids: List<String>, mode: MatchMode?) = ids.map { player(it)!!.rating(mode) }
 
-    val overall = Elo.delta(ratings(match.teamA, null), ratings(match.teamB, null), aWon, margin)
-    val byMode = Elo.delta(ratings(match.teamA, match.mode), ratings(match.teamB, match.mode), aWon, margin)
+    val overall = Elo.delta(ratings(match.teamA, null), ratings(match.teamB, null), aWon, sweep)
+    val byMode = Elo.delta(ratings(match.teamA, match.mode), ratings(match.teamB, match.mode), aWon, sweep)
 
     val updated = players.map { p ->
         val sign = when (p.id) {

@@ -71,6 +71,7 @@ import com.devminton.club.data.ClubData
 import com.devminton.club.data.Elo
 import com.devminton.club.data.MatchMode
 import com.devminton.club.data.ScoreState
+import com.devminton.club.data.isSweep
 import com.devminton.club.ui.components.Label
 import com.devminton.club.ui.components.MonoChip
 import com.devminton.club.ui.theme.Canvas
@@ -187,7 +188,7 @@ private fun SetStrip(s: ScoreState) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         val label = when {
             s.finished -> "KẾT THÚC"
-            s.isDecider -> "SET 3 · QUYẾT ĐỊNH"
+            s.isDecider -> "SET ${s.gameNumber} · QUYẾT ĐỊNH"
             else -> "SET ${s.gameNumber}"
         }
         Row(
@@ -280,7 +281,7 @@ private fun TeamPanel(
             }
             if (s.isGamePoint(team)) {
                 MonoChip(
-                    if (s.gamesWon[team] == 1) "Match point" else "Game point", color = CourtOrange, filled = true,
+                    if (s.isMatchPoint(team)) "Match point" else "Game point", color = CourtOrange, filled = true,
                     modifier = Modifier.align(Alignment.TopEnd),
                 )
             }
@@ -399,7 +400,7 @@ private fun FinishBar(data: ClubData, s: ScoreState, onFinish: () -> Unit) {
             val aWon = s.matchWinner == 0
             val delta = Elo.delta(
                 s.config.teamA.map { data.player(it)!!.elo }, s.config.teamB.map { data.player(it)!!.elo },
-                aWon, kotlin.math.abs(s.gamesWon[0] - s.gamesWon[1]),
+                aWon, s.completed.isSweep,
             )
             Text(
                 "Elo dự kiến: Đội A ${if (delta >= 0) "+" else ""}$delta · Đội B ${if (-delta >= 0) "+" else ""}${-delta}",

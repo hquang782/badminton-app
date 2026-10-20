@@ -43,6 +43,9 @@ data class GameScore(val a: Int, val b: Int) {
     val winner: Int get() = if (a > b) 0 else 1
 }
 
+/** Won without dropping a game, over more than one game (2-0, 3-0, ...). */
+val List<GameScore>.isSweep: Boolean get() = size > 1 && all { it.winner == first().winner }
+
 @Serializable
 data class MatchRecord(
     val id: String,

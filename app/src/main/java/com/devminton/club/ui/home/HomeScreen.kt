@@ -1,5 +1,6 @@
 package com.devminton.club.ui.home
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -40,8 +41,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.devminton.club.R
 import com.devminton.club.data.ClubData
 import com.devminton.club.data.MatchMode
 import com.devminton.club.data.Player
@@ -139,10 +142,7 @@ fun HomeScreen(data: ClubData, hasLiveMatch: Boolean, onQuickMatch: () -> Unit, 
 private fun ClubHeader() {
     val season = Calendar.getInstance().get(Calendar.YEAR)
     Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(
-            Modifier.size(44.dp).clip(CircleShape).background(Volt),
-            contentAlignment = Alignment.Center,
-        ) { Icon(Icons.Outlined.SportsTennis, null, tint = OnVolt) }
+        Image(painterResource(R.drawable.logo), "Devminton", Modifier.size(52.dp))
         Spacer(Modifier.width(12.dp))
         Text("Devminton\nClub", style = DmType.headlineSm, color = OnSurface, modifier = Modifier.weight(1f))
         Row(

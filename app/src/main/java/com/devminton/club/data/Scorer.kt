@@ -6,12 +6,15 @@ data class MatchConfig(
     val court: Int,
     val teamA: List<String>,
     val teamB: List<String>,
+    /** Odd number of games; the first to win a majority takes the match. */
+    val bestOf: Int = 3,
 ) {
+    val gamesToWin: Int get() = bestOf / 2 + 1
     fun team(t: Int) = if (t == 0) teamA else teamB
 }
 
 /**
- * Immutable state of a live best-of-3 match using BWF rally-point rules:
+ * Immutable state of a live best-of-N match using BWF rally-point rules:
  * 21 points, win by 2, capped at 30; the server serves from the right court
  * on an even score and from the left on an odd score; in doubles the serving
  * pair swaps courts only when they win a rally on their own serve.
@@ -31,10 +34,11 @@ data class ScoreState(
     val startedAt: Long = System.currentTimeMillis(),
 ) {
     val gamesWon: List<Int> get() = listOf(completed.count { it.winner == 0 }, completed.count { it.winner == 1 })
-    val finished: Boolean get() = gamesWon.any { it >= 2 }
-    val matchWinner: Int? get() = gamesWon.indexOfFirst { it >= 2 }.takeIf { it >= 0 }
+    val finished: Boolean get() = gamesWon.any { it >= config.gamesToWin }
+    val matchWinner: Int? get() = gamesWon.indexOfFirst { it >= config.gamesToWin }.takeIf { it >= 0 }
     val gameNumber: Int get() = completed.size + 1
-    val isDecider: Boolean get() = gameNumber == 3
+    val isDecider: Boolean get() = config.bestOf > 1 && gameNumber == config.bestOf
+    fun isMatchPoint(team: Int) = isGamePoint(team) && gamesWon[team] == config.gamesToWin - 1
     fun score(team: Int) = if (team == 0) a else b
 
     /** True if the team stands in the right court for the current rally (serving side parity). */
