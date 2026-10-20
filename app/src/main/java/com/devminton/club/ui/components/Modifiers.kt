@@ -1,0 +1,15 @@
+package com.devminton.club.ui.components
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.offset
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+
+@Composable
+fun Modifier.clickableNoRipple(onClick: () -> Unit): Modifier =
+    clickable(remember { MutableInteractionSource() }, indication = null, onClick = onClick)
+
+fun Modifier.offsetX(dp: Int): Modifier = offset(x = dp.dp)

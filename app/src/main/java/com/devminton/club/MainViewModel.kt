@@ -1,0 +1,90 @@
+package com.devminton.club
+
+import android.app.Application
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
+import androidx.lifecycle.AndroidViewModel
+import com.devminton.club.data.ClubData
+import com.devminton.club.data.ClubRepository
+import com.devminton.club.data.MatchConfig
+import com.devminton.club.data.MatchRecord
+import com.devminton.club.data.ScoreState
+import com.devminton.club.ui.theme.Accent
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import java.util.UUID
+
+data class LiveUi(
+    val state: ScoreState,
+    /** Team whose last point can be taken back with "-1", if any. */
+    val undoTeam: Int? = null,
+    /** Display team B on top when true ("Đổi sân"). */
+    val sidesSwapped: Boolean = false,
+)
+
+class MainViewModel(app: Application) : AndroidViewModel(app) {
+    private val repo = ClubRepository(app)
+    val data: StateFlow<ClubData> = repo.data
+
+    private val prefs = app.getSharedPreferences("settings", Application.MODE_PRIVATE)
+    private val _accent = MutableStateFlow(
+        if (prefs.contains("accent_argb")) Accent(Color(prefs.getInt("accent_argb", 0))) else Accent.VOLT
+    )
+    val accent: StateFlow<Accent> = _accent.asStateFlow()
+
+    fun setAccent(accent: Accent) {
+        _accent.value = accent
+        prefs.edit().putInt("accent_argb", accent.primary.toArgb()).apply()
+    }
+
+    private val history = ArrayDeque<Pair<ScoreState, Int>>()
+    private val _live = MutableStateFlow<LiveUi?>(null)
+    val live: StateFlow<LiveUi?> = _live.asStateFlow()
+
+    fun startMatch(config: MatchConfig) {
+        history.clear()
+        _live.value = LiveUi(ScoreState(config))
+    }
+
+    fun point(team: Int) = _live.update { ui ->
+        if (ui == null || ui.state.finished) return@update ui
+        history.addLast(ui.state to team)
+        ui.copy(state = ui.state.point(team), undoTeam = team)
+    }
+
+    fun undo() = _live.update { ui ->
+        val (prev, _) = history.removeLastOrNull() ?: return@update ui
+        ui?.copy(state = prev, undoTeam = history.lastOrNull()?.second)
+    }
+
+    fun toggleServe() = _live.update { ui ->
+        if (ui == null) return@update null
+        history.clear()
+        ui.copy(state = ui.state.toggleServe(), undoTeam = null)
+    }
+
+    fun swapSides() = _live.update { it?.copy(sidesSwapped = !it.sidesSwapped) }
+
+    fun cancelMatch() {
+        history.clear()
+        _live.value = null
+    }
+
+    /** Saves the finished match and applies Elo; returns the stored record. */
+    fun finishMatch(): MatchRecord? {
+        val ui = _live.value ?: return null
+        if (!ui.state.finished) return null
+        val id = UUID.randomUUID().toString()
+        repo.recordMatch(ui.state.toRecord(id, System.currentTimeMillis()))
+        cancelMatch()
+        return repo.data.value.matches.lastOrNull { it.id == id }
+    }
+
+    fun addPlayer(name: String, nickname: String, style: String, racket: String) =
+        repo.addPlayer(name, nickname, style, racket)
+
+    fun resetSample() = repo.resetToSample()
+    fun clearAll() = repo.clearAll()
+}
