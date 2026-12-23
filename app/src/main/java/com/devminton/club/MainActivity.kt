@@ -282,10 +282,18 @@ private fun ProfilePane(
     )
 }
 
-private fun NavHostController.openTab(tab: Tab) = navigate(tab.route) {
-    popUpTo(graph.findStartDestination().id) { saveState = true }
-    launchSingleTop = true
-    restoreState = true
+private fun NavHostController.openTab(tab: Tab) {
+    val home = graph.findStartDestination().id
+    // Restoring home's state would reopen whatever was opened from it (new match, account) instead of home itself.
+    if (tab == Tab.HOME) {
+        popBackStack(home, inclusive = false, saveState = true)
+        return
+    }
+    navigate(tab.route) {
+        popUpTo(home) { saveState = true }
+        launchSingleTop = true
+        restoreState = true
+    }
 }
 
 private fun Tab.isSelected(route: String?) =
