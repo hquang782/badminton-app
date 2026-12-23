@@ -5,3 +5,5 @@ local.properties
 *.iml
 .kotlin/
 .env
+node_modules/
+*-debug.log

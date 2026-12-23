@@ -1,0 +1,101 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{db}/documents {
+    function signedIn() { return request.auth != null; }
+    function me() { return request.auth.uid; }
+    function clubPath(c) { return /databases/$(db)/documents/clubs/$(c); }
+    function club(c) { return get(clubPath(c)).data; }
+    function clubAfter(c) { return getAfter(clubPath(c)).data; }
+    function isMember(c) { return signedIn() && me() in club(c).memberIds; }
+    function isOwner(c) { return signedIn() && me() == club(c).ownerId; }
+    function creatingClub(c) {
+      return signedIn() && !exists(clubPath(c)) && clubAfter(c).ownerId == me();
+    }
+    function text(v, min) { return v is string && v.size() >= min && v.size() <= 60; }
+    function profileOk(d) {
+      return text(d.name, 1) && text(d.nickname, 0) && text(d.style, 0) && text(d.racket, 0);
+    }
+    function changed() {
+      return request.resource.data.diff(resource.data).affectedKeys();
+    }
+    function eloStep(f) {
+      return request.resource.data[f] is int
+        && math.abs(request.resource.data[f] - resource.data[f]) <= 37;
+    }
+
+    match /users/{id} {
+      allow read, write: if signedIn() && me() == id;
+    }
+
+    match /clubCodes/{code} {
+      allow get: if signedIn();
+      allow create: if creatingClub(request.resource.data.clubId)
+        && clubAfter(request.resource.data.clubId).code == code
+        && clubAfter(request.resource.data.clubId).name == request.resource.data.name;
+    }
+
+    match /clubs/{c} {
+      function before() { return resource.data.memberIds; }
+      function after() { return request.resource.data.memberIds; }
+      function newest() { return after()[after().size() - 1]; }
+      function sub(kind, id) { return /databases/$(db)/documents/clubs/$(c)/$(kind)/$(id); }
+      function added() { return after().toSet().difference(before().toSet()); }
+      function removed() { return before().toSet().difference(after().toSet()); }
+      function approves() {
+        return me() == resource.data.ownerId
+          && removed().size() == 0 && after().size() == before().size() + 1
+          && added() == [newest()].toSet()
+          && exists(sub('requests', newest())) && !existsAfter(sub('requests', newest()))
+          && existsAfter(sub('members', newest()));
+      }
+      function removes() {
+        return added().size() == 0 && removed().size() == 1
+          && after().size() == before().size() - 1
+          && resource.data.ownerId in after()
+          && (me() == resource.data.ownerId
+            || (removed() == [me()].toSet() && !existsAfter(sub('members', me()))));
+      }
+      allow read: if signedIn() && me() in resource.data.memberIds;
+      allow create: if signedIn() && request.resource.data.ownerId == me()
+        && request.resource.data.memberIds == [me()] && text(request.resource.data.name, 1)
+        && existsAfter(sub('members', me()))
+        && getAfter(/databases/$(db)/documents/clubCodes/$(request.resource.data.code)).data.clubId == c;
+      allow update: if signedIn() && changed().hasOnly(['memberIds']) && (approves() || removes());
+
+      match /requests/{id} {
+        allow read: if signedIn() && (me() == id || isOwner(c));
+        allow create: if signedIn() && me() == id && profileOk(request.resource.data)
+          && request.resource.data.createdAt == request.time && !(id in club(c).memberIds);
+        allow delete: if signedIn() && (me() == id || isOwner(c));
+      }
+
+      match /members/{id} {
+        allow read: if isMember(c);
+        allow create: if profileOk(request.resource.data)
+          && request.resource.data.elo == 1500 && request.resource.data.eloSingles == 1500
+          && request.resource.data.eloDoubles == 1500
+          && id in clubAfter(c).memberIds
+          && ((creatingClub(c) && id == me()) || (isOwner(c) && exists(sub('requests', id))));
+        allow update: if isMember(c) && (
+          (id == me() && profileOk(request.resource.data)
+            && changed().hasOnly(['name', 'nickname', 'style', 'racket']))
+          || (changed().hasOnly(['elo', 'eloSingles', 'eloDoubles'])
+            && eloStep('elo') && eloStep('eloSingles') && eloStep('eloDoubles')));
+        allow delete: if isMember(c) && id != club(c).ownerId
+          && (id == me() || isOwner(c)) && !(id in clubAfter(c).memberIds);
+      }
+
+      match /matches/{m} {
+        allow read: if isMember(c);
+        allow create: if isMember(c) && request.resource.data.recordedBy == me()
+          && request.resource.data.savedAt == request.time;
+      }
+
+      match /shuttles/{day} {
+        allow read: if isMember(c);
+        allow create, update: if isMember(c) && request.resource.data.keys().hasOnly(['count'])
+          && request.resource.data.count is int && request.resource.data.count >= 0;
+      }
+    }
+  }
+}
