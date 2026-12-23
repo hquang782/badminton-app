@@ -28,6 +28,10 @@ fun Player.toCloud(): Map<String, Any?> = mapOf(
     "elo" to elo, "eloSingles" to eloSingles, "eloDoubles" to eloDoubles,
 )
 
+/** This user as a fresh member of a club. */
+fun UserProfile.newPlayer(uid: String): Player =
+    Player(id = uid, name = name, nickname = nickname, style = style, racket = racket, joinedAt = System.currentTimeMillis())
+
 fun MatchRecord.toCloud(): Map<String, Any?> = mapOf(
     "mode" to mode.name, "kind" to kind.name, "court" to court, "teamA" to teamA, "teamB" to teamB,
     "games" to games.map { mapOf("a" to it.a, "b" to it.b) },
