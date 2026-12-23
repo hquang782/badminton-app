@@ -1,31 +1,44 @@
 {
   "project_info": {
-    "project_number": "000000000000",
-    "project_id": "demo-devminton",
-    "storage_bucket": "demo-devminton.appspot.com"
+    "project_number": "669129614661",
+    "project_id": "devminton-8225d",
+    "storage_bucket": "devminton-8225d.firebasestorage.app"
   },
   "client": [
     {
       "client_info": {
-        "mobilesdk_app_id": "1:000000000000:android:0000000000000000",
+        "mobilesdk_app_id": "1:669129614661:android:59cf1c540b0b200289ca2c",
         "android_client_info": {
           "package_name": "com.devminton.club"
         }
       },
       "oauth_client": [
         {
-          "client_id": "000000000000-placeholder.apps.googleusercontent.com",
+          "client_id": "669129614661-q9u51eskc8u2i052oo0er51l3ebidjer.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.devminton.club",
+            "certificate_hash": "29cbc14c631120201841115119a6475535c4365b"
+          }
+        },
+        {
+          "client_id": "669129614661-l02180gba8bifajdcl0lq4m2ckriha6e.apps.googleusercontent.com",
           "client_type": 3
         }
       ],
       "api_key": [
         {
-          "current_key": "placeholder-not-a-real-key"
+          "current_key": "AIzaSyB6Sow_qEj1e1RTNXgQOHti2-YWo4GwX9U"
         }
       ],
       "services": {
         "appinvite_service": {
-          "other_platform_oauth_client": []
+          "other_platform_oauth_client": [
+            {
+              "client_id": "669129614661-l02180gba8bifajdcl0lq4m2ckriha6e.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
         }
       }
     }

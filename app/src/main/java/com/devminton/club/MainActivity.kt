@@ -45,7 +45,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
@@ -123,7 +126,15 @@ private fun Root(vm: MainViewModel, accountVm: AccountViewModel) {
     val root by accountVm.root.collectAsStateWithLifecycle()
     val clubs by accountVm.clubs.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    LaunchedEffect(Unit) { accountVm.messages.collect { Toast.makeText(context, it, Toast.LENGTH_LONG).show() } }
+    val lifecycle = LocalLifecycleOwner.current
+    LaunchedEffect(lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            accountVm.messages.collect {
+                Toast.makeText(context, it.text, Toast.LENGTH_LONG).show()
+                it.onShown()
+            }
+        }
+    }
 
     val club = (root as? RootState.InClub)?.let { r -> clubs.firstOrNull { it.id == r.clubId } }
     if (club != null) {
@@ -156,6 +167,15 @@ private fun App(vm: MainViewModel, accountVm: AccountViewModel, club: ClubInfo) 
 
     val tablet = isTablet()
 
+    // I am always a member, so no players means nothing has loaded (a club never opened here, offline).
+    if (data.players.isEmpty()) {
+        val clubs by accountVm.clubs.collectAsStateWithLifecycle()
+        Box(Modifier.fillMaxSize().background(Canvas).safeDrawingPadding()) {
+            LoadingScreen(clubs.filter { it.id != club.id }, accountVm::selectClub)
+        }
+        return
+    }
+
     Scaffold(
         containerColor = Canvas,
         bottomBar = { if (showBar && !tablet) BottomBar(nav, route, requests.size) },
@@ -169,7 +189,7 @@ private fun App(vm: MainViewModel, accountVm: AccountViewModel, club: ClubInfo) 
             ) {
                 composable(Tab.HOME.route) {
                     HomeScreen(
-                        data, club.name, me = uid?.let(data::player), onAccount = { nav.navigate("account") }, live = live,
+                        data, club.name, invite = club.takeIf { it.ownerId == uid && data.players.size == 1 }, me = uid?.let(data::player), onAccount = { nav.navigate("account") }, live = live,
                         onNewMatch = { mode -> nav.navigate(if (mode == null) Tab.MATCH.route else Tab.MATCH.route + "?m=${mode.name}") },
                         onResume = { nav.navigate("live") },
                         onPlayer = ::openProfile,

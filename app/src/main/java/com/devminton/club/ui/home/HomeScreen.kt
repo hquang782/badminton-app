@@ -63,6 +63,7 @@ import com.devminton.club.data.ClubData
 import com.devminton.club.data.MatchMode
 import com.devminton.club.data.Player
 import com.devminton.club.data.ShuttleDay
+import com.devminton.club.data.cloud.ClubInfo
 import com.devminton.club.data.shuttlesOn
 import com.devminton.club.data.startOfToday
 import com.devminton.club.data.statsFor
@@ -70,6 +71,7 @@ import com.devminton.club.ui.components.Avatar
 import com.devminton.club.ui.components.EloDelta
 import com.devminton.club.ui.components.MatchCard
 import com.devminton.club.ui.components.Segmented
+import com.devminton.club.ui.members.InviteCard
 import com.devminton.club.ui.shuttles.tubes
 import com.devminton.club.ui.theme.AccentWash
 import com.devminton.club.ui.theme.Canvas
@@ -92,6 +94,8 @@ private enum class FeedFilter(val label: String, val mode: MatchMode?) {
 fun HomeScreen(
     data: ClubData,
     clubName: String,
+    /** Set while I own a club nobody else has joined yet. */
+    invite: ClubInfo?,
     me: Player?,
     onAccount: () -> Unit,
     live: LiveUi?,
@@ -128,6 +132,7 @@ fun HomeScreen(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 item { ClubHeader(clubName, me, onAccount) }
+                if (invite != null) item { InviteCard(invite) }
                 if (live != null) item { LiveBanner(data, live, onResume) }
                 item { NewMatchActions(onNewMatch) }
                 item { TodayStats(todayMatches.size, todayMatches.size - yesterdayCount, activeToday.size, data.players.size, topStreak) }
@@ -173,6 +178,7 @@ fun HomeScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item { ClubHeader(clubName, me, onAccount) }
+            if (invite != null) item { InviteCard(invite) }
             if (live != null) item { LiveBanner(data, live, onResume) }
             item { NewMatchActions(onNewMatch) }
             item { TodayStats(todayMatches.size, todayMatches.size - yesterdayCount, activeToday.size, data.players.size, topStreak) }

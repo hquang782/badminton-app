@@ -65,17 +65,18 @@ fun playerFrom(id: String, map: Map<String, Any?>): Player? {
 }
 
 fun matchFrom(id: String, map: Map<String, Any?>): MatchRecord? {
+    val mode = MatchMode.entries.firstOrNull { it.name == map["mode"] } ?: return null
     return MatchRecord(
         id = id,
-        mode = MatchMode.entries.firstOrNull { it.name == map["mode"] } ?: return null,
+        mode = mode,
         kind = MatchKind.entries.firstOrNull { it.name == map["kind"] } ?: return null,
         court = map.int("court") ?: return null,
-        teamA = map.strings("teamA") ?: return null,
-        teamB = map.strings("teamB") ?: return null,
+        teamA = map.team("teamA", mode) ?: return null,
+        teamB = map.team("teamB", mode) ?: return null,
         games = (map["games"] as? List<*>)?.map {
             val game = it as? Map<*, *>
             GameScore((game?.get("a") as? Number)?.toInt() ?: return null, (game["b"] as? Number)?.toInt() ?: return null)
-        } ?: return null,
+        }?.takeIf { it.size in 1..5 } ?: return null,
         startedAt = map.long("startedAt") ?: return null,
         endedAt = map.long("endedAt") ?: return null,
         eloDelta = map.entriesOf("eloDelta") { (it as? Number)?.toInt() },
@@ -97,6 +98,12 @@ private fun Map<String, Any?>.text(key: String) = this[key] as? String
 private fun Map<String, Any?>.int(key: String) = (this[key] as? Number)?.toInt()
 private fun Map<String, Any?>.long(key: String) = (this[key] as? Number)?.toLong()
 private fun Map<String, Any?>.strings(key: String) = (this[key] as? List<*>)?.filterIsInstance<String>()
+
+/** The screens index players by team size and use ids as document paths. */
+private fun Map<String, Any?>.team(key: String, mode: MatchMode): List<String>? =
+    (this[key] as? List<*>)
+        ?.takeIf { it.size == if (mode == MatchMode.SINGLES) 1 else 2 }
+        ?.map { (it as? String)?.takeIf { id -> id.isNotBlank() && '/' !in id } ?: return null }
 
 private fun <T : Any> Map<String, Any?>.entriesOf(key: String, read: (Any?) -> T?): Map<String, T> =
     (this[key] as? Map<*, *>).orEmpty().entries.mapNotNull { (k, v) ->

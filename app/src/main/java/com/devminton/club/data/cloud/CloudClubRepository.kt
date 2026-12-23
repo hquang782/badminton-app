@@ -17,12 +17,12 @@ import com.google.firebase.firestore.SetOptions
 import com.google.firebase.firestore.Source
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -42,8 +42,8 @@ class CloudClubRepository(
     /** Join requests to answer; always empty for members who aren't the owner. */
     private val _requests = MutableStateFlow(emptyList<JoinRequest>())
     val requests: StateFlow<List<JoinRequest>> = _requests.asStateFlow()
-    private val _notices = MutableSharedFlow<String>(extraBufferCapacity = 8)
-    val notices: SharedFlow<String> = _notices.asSharedFlow()
+    private val _notices = Channel<Notice>(Channel.UNLIMITED)
+    val notices: Flow<Notice> = _notices.receiveAsFlow()
 
     /** Changes whenever another club, or the same one as another user, is open. */
     private val _openKey = MutableStateFlow<String?>(null)
@@ -53,6 +53,8 @@ class CloudClubRepository(
     private var listeners = emptyList<ListenerRegistration>()
     private var pushedProfile: UserProfile? = null
     private val resending = Mutex()
+    /** Matches refused for good, waiting for the user to see that before they are dropped. */
+    private val refused = mutableSetOf<String>()
 
     /** Shows [club] as [uid]; nulls close it. Repeating the same call changes nothing. */
     fun open(club: ClubInfo?, uid: String?) {
@@ -95,15 +97,22 @@ class CloudClubRepository(
     /** Sends matches the server refused or never confirmed, including those from before a restart. */
     suspend fun resendUnsent(uid: String) = resending.withLock {
         while (currentUid() == uid) {
-            val item = unsent.forUser(uid).firstOrNull() ?: break
+            val item = unsent.forUser(uid).firstOrNull { it.record.id !in refused } ?: break
             try {
                 db.waitForPendingWrites().await()
                 resend(item)
                 unsent.remove(item.record.id)
             } catch (e: FirebaseFirestoreException) {
+                // Signed out meanwhile: the refusal says nothing about this match.
+                if (currentUid() != uid) break
                 if (e.code == PERMISSION_DENIED) {
-                    unsent.remove(item.record.id)
-                    _notices.emit("Không lưu được trận ${item.record.gamesA}-${item.record.gamesB}: bạn không còn quyền ghi vào CLB đó")
+                    val id = item.record.id
+                    refused += id
+                    val text = "Không lưu được trận ${item.record.gamesA}-${item.record.gamesB}: bạn không còn quyền ghi vào CLB đó"
+                    _notices.trySend(Notice(text) {
+                        unsent.remove(id)
+                        refused -= id
+                    })
                 } else {
                     delay(RETRY_MS)
                 }
@@ -118,7 +127,7 @@ class CloudClubRepository(
         if (change == 0) return
         club(at.clubId).collection("shuttles").document(day)
             .set(mapOf("count" to FieldValue.increment(change.toLong())), SetOptions.merge())
-            .addOnFailureListener { _notices.tryEmit("Số cầu vừa được máy khác sửa, đã cập nhật lại") }
+            .addOnFailureListener { _notices.trySend(Notice("Số cầu vừa được máy khác sửa, đã cập nhật lại")) }
     }
 
     suspend fun approve(request: JoinRequest) {

@@ -420,7 +420,13 @@ test('out updateDoc clubs/c1/shuttles/2026-12-23 { count: increment(1) } fails',
 
 function saveMatch(actor, id, over = {}) {
   const batch = writeBatch(db(actor));
-  batch.set(doc(db(actor), 'clubs/c1/matches/' + id), { mode: 'SINGLES', recordedBy: actor, savedAt: serverTimestamp(), ...over });
+  const now = Date.now();
+  batch.set(doc(db(actor), 'clubs/c1/matches/' + id), {
+    mode: 'SINGLES', kind: 'RANKED', court: 1, teamA: ['own'], teamB: ['mem'],
+    games: [{ a: 21, b: 10 }], startedAt: now - 600000, endedAt: now,
+    eloDelta: { own: 18, mem: -18 }, eloAfter: { own: 1518, mem: 1482 },
+    recordedBy: actor, savedAt: serverTimestamp(), ...over,
+  });
   batch.update(doc(db(actor), 'clubs/c1/members/own'), { elo: increment(18), eloSingles: increment(18) });
   batch.update(doc(db(actor), 'clubs/c1/members/mem'), { elo: increment(-18), eloSingles: increment(-18) });
   return batch.commit();
@@ -456,4 +462,73 @@ test('owner cannot update match m0', async () => {
 
 test('owner cannot delete match m0', async () => {
   await assertFails(deleteDoc(doc(db('own'), 'clubs/c1/matches/m0')));
+});
+const game = { a: 21, b: 10 };
+const doubles = { mode: 'DOUBLES', teamA: ['own', 'legacy'], teamB: ['mem', 'fourth'] };
+
+for (const [label, over] of [
+  ['empty teams', { teamA: [], teamB: [], eloDelta: {}, eloAfter: {} }],
+  ['3 players', { teamA: ['own', 'legacy'] }],
+  ['a player id with a slash', { teamA: ['a/b'], eloDelta: {}, eloAfter: {} }],
+  ['DOUBLES with 1 player a side', { mode: 'DOUBLES' }],
+  ['an unknown kind', { kind: 'OTHER' }],
+  ['6 games', { games: Array(6).fill(game) }],
+  ['a game with an extra key', { games: [{ ...game, c: 1 }] }],
+  ['a junk extra field', { junk: 1 }],
+  ['endedAt in the year 2100', { endedAt: Date.UTC(2100, 0, 1) }],
+  ['an eloDelta of 38', { eloDelta: { own: 38, mem: -18 } }],
+  ['an eloDelta for a stranger', { eloDelta: { stranger: 1 } }],
+]) {
+  test('a match with ' + label + ' is refused', async () => {
+    await assertFails(saveMatch('mem', 'm1', over));
+  });
+}
+
+test('a complete DOUBLES match of 3 games is accepted', async () => {
+  await assertSucceeds(saveMatch('mem', 'm1', {
+    ...doubles,
+    games: [game, { a: 18, b: 21 }, game],
+    eloDelta: { own: 18, legacy: 18, mem: -18, fourth: -18 },
+    eloAfter: { own: 1518, legacy: 1718, mem: 1482, fourth: 1482 },
+  }));
+});
+
+test('a FRIENDLY match with no Elo is accepted', async () => {
+  await assertSucceeds(saveMatch('mem', 'm1', { kind: 'FRIENDLY', eloDelta: {}, eloAfter: {} }));
+});
+
+test('a shuttle count of 1001 is refused', async () => {
+  await assertFails(setDoc(doc(db('mem'), 'clubs/c1/shuttles/2026-12-23'), { count: 1001 }));
+});
+
+test('a request with an extra field is refused', async () => {
+  await assertFails(setDoc(doc(db('out'), 'clubs/c1/requests/out'), { ...profile('Out'), createdAt: serverTimestamp(), junk: 1 }));
+});
+
+test('a member with an extra field is refused', async () => {
+  await assertFails(approve('own', 'req', { memberData: { junk: 1 } }));
+});
+
+test('a club or a club code with an extra field is refused', async () => {
+  await assertFails(createClub('out', { club: { junk: 1 } }));
+  await assertFails(createClub('out', { code: { junk: 1 } }));
+});
+
+test("owner removing 'mem' only from memberIds is refused", async () => {
+  await assertFails(leave('own', 'mem', { member: false }));
+});
+
+test('the largest real save (5 games, four Elo updates) stays under the rules expression limit', async () => {
+  await env.withSecurityRulesDisabled((ctx) => ctx.firestore().doc('clubs/c1/members/fourth').set(player('Fourth')));
+  const batch = writeBatch(db('mem'));
+  const now = Date.now();
+  batch.set(doc(db('mem'), 'clubs/c1/matches/m9'), {
+    mode: 'DOUBLES', kind: 'FRIENDLY', court: 1, teamA: ['own','legacy'], teamB: ['mem','fourth'],
+    games: Array(5).fill({ a: 21, b: 10 }), startedAt: now - 1, endedAt: now,
+    eloDelta: { own: 18, legacy: 18, mem: -18, fourth: -18 }, eloAfter: { own: 1518, legacy: 1718, mem: 1482, fourth: 1482 },
+    recordedBy: 'mem', savedAt: serverTimestamp(),
+  });
+  for (const [id, d] of [['own',18],['legacy',18],['mem',-18],['fourth',-18]])
+    batch.update(doc(db('mem'), 'clubs/c1/members/' + id), { elo: increment(d), eloSingles: increment(0), eloDoubles: increment(d) });
+  await assertSucceeds(batch.commit());
 });

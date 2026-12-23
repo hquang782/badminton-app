@@ -72,7 +72,7 @@ private fun Page(title: String, subtitle: String, vm: AccountViewModel, content:
 
 /** Create a club, join one by code, and the requests still waiting for an answer. */
 @Composable
-fun ClubActions(vm: AccountViewModel) {
+fun ClubActions(vm: AccountViewModel, guard: (() -> Unit) -> Unit = { it() }) {
     val busy by vm.busy.collectAsStateWithLifecycle()
     val found by vm.found.collectAsStateWithLifecycle()
     val profile by vm.profile.collectAsStateWithLifecycle()
@@ -108,7 +108,7 @@ fun ClubActions(vm: AccountViewModel) {
                 name, { name = it.take(MAX_TEXT) }, label = { Text("Tên CLB") }, singleLine = true, colors = fieldColors(),
                 modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
             )
-            PrimaryButton("Tạo CLB", enabled = !busy && name.isNotBlank(), Modifier.fillMaxWidth()) { vm.createClub(name) }
+            PrimaryButton("Tạo CLB", enabled = !busy && name.isNotBlank(), Modifier.fillMaxWidth()) { guard { vm.createClub(name) } }
         }
     }
 

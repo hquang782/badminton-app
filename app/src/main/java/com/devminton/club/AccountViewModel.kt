@@ -11,6 +11,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.devminton.club.data.cloud.ClubInfo
 import com.devminton.club.data.cloud.JoinRequest
+import com.devminton.club.data.cloud.Notice
 import com.devminton.club.data.cloud.RootState
 import com.devminton.club.data.cloud.UserMessage
 import com.devminton.club.data.cloud.UserProfile
@@ -21,8 +22,8 @@ import com.google.firebase.FirebaseNetworkException
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -32,6 +33,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -61,8 +63,8 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
     private val _busy = MutableStateFlow(false)
     val busy: StateFlow<Boolean> = _busy.asStateFlow()
 
-    private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 8)
-    val messages: Flow<String> = merge(_messages, account.notices, clubData.notices)
+    private val _messages = Channel<Notice>(Channel.UNLIMITED)
+    val messages: Flow<Notice> = merge(_messages.receiveAsFlow(), account.notices, clubData.notices)
 
     /** Club found by its invite code, waiting for the user to confirm: (id, name). */
     private val _found = MutableStateFlow<Pair<String, String>?>(null)
@@ -80,7 +82,7 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
                 val before = shown
                 val now = account.clubs.value
                 if (before != null && before.first == uid.value && now?.fromServer == true && now.value.none { it.id == before.second.id }) {
-                    if (leaving != before.second.id) _messages.emit("Bạn không còn trong CLB ${before.second.name}")
+                    if (leaving != before.second.id) _messages.trySend(Notice("Bạn không còn trong CLB ${before.second.name}"))
                     leaving = null
                     shown = null
                 }
@@ -130,7 +132,7 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
         val (id, name) = _found.value ?: return@run
         account.requestJoin(id, name)
         _found.value = null
-        _messages.emit("Đã gửi yêu cầu vào CLB $name")
+        _messages.trySend(Notice("Đã gửi yêu cầu vào CLB $name"))
     }
 
     fun cancelRequest(clubId: String) = run { account.cancelRequest(clubId) }
@@ -139,7 +141,7 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
 
     fun answer(request: JoinRequest, approve: Boolean) = run {
         if (approve) clubData.approve(request) else clubData.reject(request.uid)
-        _messages.emit(if (approve) "Đã thêm ${request.profile.name} vào CLB" else "Đã từ chối ${request.profile.name}")
+        _messages.trySend(Notice(if (approve) "Đã thêm ${request.profile.name} vào CLB" else "Đã từ chối ${request.profile.name}"))
     }
 
     fun removeMember(id: String) = run { clubData.removeMember(id) }
@@ -185,7 +187,7 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                describe(e)?.let { _messages.emit(it) }
+                describe(e)?.let { _messages.trySend(Notice(it)) }
             } finally {
                 _busy.value = false
             }

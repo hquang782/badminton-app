@@ -11,12 +11,12 @@ import com.google.firebase.firestore.MetadataChanges
 import com.google.firebase.firestore.SetOptions
 import com.google.firebase.firestore.Source
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withTimeoutOrNull
@@ -38,8 +38,8 @@ class AccountRepository(
     val profile: StateFlow<Loaded<UserProfile?>?> = _profile.asStateFlow()
     private val _clubs = MutableStateFlow<Loaded<List<ClubInfo>>?>(null)
     val clubs: StateFlow<Loaded<List<ClubInfo>>?> = _clubs.asStateFlow()
-    private val _notices = MutableSharedFlow<String>(extraBufferCapacity = 8)
-    val notices: SharedFlow<String> = _notices.asSharedFlow()
+    private val _notices = Channel<Notice>(Channel.UNLIMITED)
+    val notices: Flow<Notice> = _notices.receiveAsFlow()
 
     val googleName: String get() = auth.currentUser?.displayName.orEmpty()
 
@@ -82,7 +82,9 @@ class AccountRepository(
             val codeRef = db.collection("clubCodes").document(code)
             val clubRef = db.collection("clubs").document()
             val created = db.runTransaction { tx ->
-                if (tx.get(codeRef).exists()) return@runTransaction false
+                val taken = tx.get(codeRef)
+                // My own code means an earlier attempt went through and only the answer was lost.
+                if (taken.exists()) return@runTransaction taken.getString("clubId") == clubRef.id
                 tx.set(clubRef, mapOf(
                     "name" to name, "ownerId" to uid, "code" to code,
                     "createdAt" to FieldValue.serverTimestamp(), "memberIds" to listOf(uid),
@@ -120,8 +122,10 @@ class AccountRepository(
                 tx.delete(request(clubId, uid))
                 tx.update(user(uid), FieldPath.of("pending", clubId), FieldValue.delete())
             }.await()
-        } finally {
+        } catch (e: Exception) {
+            // Kept on success until watchRequests sees the request gone from my profile.
             settling -= clubId
+            throw e
         }
     }
 
@@ -149,6 +153,7 @@ class AccountRepository(
     }
 
     private fun watchRequests(uid: String, pending: Map<String, String>) {
+        settling.retainAll(pending.keys)
         (requestListeners.keys - pending.keys).forEach { requestListeners.remove(it)?.remove() }
         (pending.keys - requestListeners.keys).forEach { clubId ->
             requestListeners[clubId] = request(clubId, uid).addSnapshotListener(MetadataChanges.INCLUDE) { doc, _ ->
@@ -161,21 +166,24 @@ class AccountRepository(
 
     /** The owner removed my request: they approved it if I can read the club now, and rejected it otherwise. */
     private suspend fun reportAnswer(uid: String, clubId: String, clubName: String) {
-        try {
-            val approved = try {
-                club(clubId).get(Source.SERVER).await()
-                true
-            } catch (e: FirebaseFirestoreException) {
-                // Anything else (no connection) proves nothing: ask again next time.
-                if (e.code != FirebaseFirestoreException.Code.PERMISSION_DENIED) return
-                false
+        val approved = try {
+            club(clubId).get(Source.SERVER).await()
+            true
+        } catch (e: FirebaseFirestoreException) {
+            // Anything else (no connection) proves nothing: ask again next time.
+            if (e.code != FirebaseFirestoreException.Code.PERMISSION_DENIED) {
+                settling -= clubId
+                return
             }
-            if (_uid.value != uid) return
-            _notices.emit(if (approved) "Bạn đã được duyệt vào CLB $clubName" else "Yêu cầu vào CLB $clubName bị từ chối")
-            user(uid).update(FieldPath.of("pending", clubId), FieldValue.delete())
-        } finally {
-            settling -= clubId
+            false
         }
+        // No longer pending means I cancelled it myself.
+        if (_uid.value != uid || _profile.value?.value?.pending?.containsKey(clubId) != true) return
+        val text = if (approved) "Bạn đã được duyệt vào CLB $clubName" else "Yêu cầu vào CLB $clubName bị từ chối"
+        // Forgotten only once seen, so an unseen answer is reported again after a restart.
+        _notices.trySend(Notice(text) {
+            if (_uid.value == uid) user(uid).update(FieldPath.of("pending", clubId), FieldValue.delete())
+        })
     }
 
     private fun signedIn(): Pair<String, UserProfile> {

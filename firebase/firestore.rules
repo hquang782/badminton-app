@@ -15,6 +15,35 @@ service cloud.firestore {
     function profileOk(d) {
       return text(d.name, 1) && text(d.nickname, 0) && text(d.style, 0) && text(d.racket, 0);
     }
+    // Rules have no loops and stop at 1000 expressions per batch: called once per index, kept cheap.
+    function scoreOk(v) { return v is int && v >= 0 && v <= 99; }
+    function oneGame(g) { return g.keys().hasOnly(['a', 'b']) && scoreOk(g.a) && scoreOk(g.b); }
+    function gameOk(g, i) { return i >= g.size() || oneGame(g[i]); }
+    function idOk(d, id) {
+      let delta = d.eloDelta.get(id, 0);
+      let total = d.eloAfter.get(id, 0);
+      return id is string && id.matches('[^/]{1,128}')
+        && delta is int && delta >= -37 && delta <= 37
+        && total is int && total >= 0 && total <= 10000;
+    }
+    function playerOk(d, p, i) { return i >= p.size() || idOk(d, p[i]); }
+    function matchOk(d) {
+      let fields = ['mode', 'kind', 'court', 'teamA', 'teamB', 'games', 'startedAt', 'endedAt',
+        'eloDelta', 'eloAfter', 'recordedBy', 'savedAt'];
+      let size = d.mode == 'SINGLES' ? 1 : 2;
+      let p = d.teamA.concat(d.teamB);
+      return d.keys().hasOnly(fields) && d.keys().hasAll(fields)
+        && d.mode in ['SINGLES', 'DOUBLES'] && d.kind in ['RANKED', 'CHALLENGE', 'FRIENDLY']
+        && d.court is int && d.court >= 1 && d.court <= 99
+        && d.teamA is list && d.teamA.size() == size && d.teamB is list && d.teamB.size() == size
+        && playerOk(d, p, 0) && playerOk(d, p, 1) && playerOk(d, p, 2) && playerOk(d, p, 3)
+        && d.eloDelta is map && d.eloDelta.keys().hasOnly(p)
+        && d.eloAfter is map && d.eloAfter.keys().hasOnly(p)
+        && d.games is list && d.games.size() >= 1 && d.games.size() <= 5
+        && gameOk(d.games, 0) && gameOk(d.games, 1) && gameOk(d.games, 2) && gameOk(d.games, 3) && gameOk(d.games, 4)
+        && d.startedAt is int && d.endedAt is int && d.startedAt <= d.endedAt
+        && d.endedAt <= request.time.toMillis() + 86400000;
+    }
     function changed() {
       return request.resource.data.diff(resource.data).affectedKeys();
     }
@@ -30,6 +59,7 @@ service cloud.firestore {
     match /clubCodes/{code} {
       allow get: if signedIn();
       allow create: if creatingClub(request.resource.data.clubId)
+        && request.resource.data.keys().hasOnly(['clubId', 'name'])
         && clubAfter(request.resource.data.clubId).code == code
         && clubAfter(request.resource.data.clubId).name == request.resource.data.name;
     }
@@ -52,11 +82,14 @@ service cloud.firestore {
         return added().size() == 0 && removed().size() == 1
           && after().size() == before().size() - 1
           && resource.data.ownerId in after()
+          && !existsAfter(sub('members', before().removeAll(after())[0]))
           && (me() == resource.data.ownerId
-            || (removed() == [me()].toSet() && !existsAfter(sub('members', me()))));
+            || removed() == [me()].toSet());
       }
       allow read: if signedIn() && me() in resource.data.memberIds;
       allow create: if signedIn() && request.resource.data.ownerId == me()
+        && request.resource.data.keys().hasOnly(['name', 'ownerId', 'code', 'createdAt', 'memberIds'])
+        && request.resource.data.createdAt == request.time
         && request.resource.data.memberIds == [me()] && text(request.resource.data.name, 1)
         && existsAfter(sub('members', me()))
         && getAfter(/databases/$(db)/documents/clubCodes/$(request.resource.data.code)).data.clubId == c;
@@ -65,6 +98,7 @@ service cloud.firestore {
       match /requests/{id} {
         allow read: if signedIn() && (me() == id || isOwner(c));
         allow create: if signedIn() && me() == id && profileOk(request.resource.data)
+          && request.resource.data.keys().hasOnly(['name', 'nickname', 'style', 'racket', 'createdAt'])
           && request.resource.data.createdAt == request.time && !(id in club(c).memberIds);
         allow delete: if signedIn() && (me() == id || isOwner(c));
       }
@@ -72,6 +106,9 @@ service cloud.firestore {
       match /members/{id} {
         allow read: if isMember(c);
         allow create: if profileOk(request.resource.data)
+          && request.resource.data.keys().hasOnly(['name', 'nickname', 'style', 'racket', 'joinedAt',
+            'elo', 'eloSingles', 'eloDoubles'])
+          && request.resource.data.joinedAt is int
           && request.resource.data.elo == 1500 && request.resource.data.eloSingles == 1500
           && request.resource.data.eloDoubles == 1500
           && id in clubAfter(c).memberIds
@@ -88,13 +125,14 @@ service cloud.firestore {
       match /matches/{m} {
         allow read: if isMember(c);
         allow create: if isMember(c) && request.resource.data.recordedBy == me()
-          && request.resource.data.savedAt == request.time;
+          && request.resource.data.savedAt == request.time && matchOk(request.resource.data);
       }
 
       match /shuttles/{day} {
         allow read: if isMember(c);
         allow create, update: if isMember(c) && request.resource.data.keys().hasOnly(['count'])
-          && request.resource.data.count is int && request.resource.data.count >= 0;
+          && request.resource.data.count is int && request.resource.data.count >= 0
+          && request.resource.data.count <= 1000;
       }
     }
   }

@@ -96,6 +96,24 @@ class MappingTest {
         assertEquals(null, profileFrom(emptyMap()))
     }
 
+    @Test fun matchesTheScreenCannotShowAreSkipped() {
+        val base = mapOf<String, Any?>(
+            "mode" to "SINGLES", "kind" to "FRIENDLY", "court" to 1, "teamA" to listOf("a"), "teamB" to listOf("b"),
+            "games" to listOf(mapOf("a" to 21, "b" to 10)), "startedAt" to 1L, "endedAt" to 2L,
+        )
+        assertEquals("x", matchFrom("x", base)?.id)
+        listOf(
+            "teamA" to listOf("a", 1),
+            "teamA" to emptyList<String>(),
+            "teamB" to listOf("b", "c"),
+            "mode" to "DOUBLES",
+            "teamA" to listOf(" "),
+            "teamB" to listOf("b/c"),
+            "games" to emptyList<Any>(),
+            "games" to List(6) { mapOf("a" to 21, "b" to 10) },
+        ).forEach { assertEquals("$it", null, matchFrom("x", base + it)) }
+    }
+
     @Test fun clubIsRead() {
         val result = clubFrom(
             "c1",

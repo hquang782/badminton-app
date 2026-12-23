@@ -32,6 +32,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.devminton.club.AccountViewModel
 import com.devminton.club.BuildConfig
 import com.devminton.club.R
+import com.devminton.club.data.cloud.ClubInfo
 import com.devminton.club.ui.components.PrimaryButton
 import com.devminton.club.ui.theme.DmType
 import com.devminton.club.ui.theme.OnSurface
@@ -63,7 +64,7 @@ fun LoginScreen(vm: AccountViewModel) {
 
 /** Shown while the first data arrives; explains itself when that takes long. */
 @Composable
-fun LoadingScreen() {
+fun LoadingScreen(others: List<ClubInfo> = emptyList(), onOpen: (String) -> Unit = {}) {
     var slow by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { delay(8_000); slow = true }
     Centered {
@@ -71,6 +72,7 @@ fun LoadingScreen() {
         if (slow) {
             Spacer(Modifier.height(16.dp))
             Text("Cần có mạng để tải dữ liệu", style = DmType.bodyMd, color = TextMuted)
+            others.forEach { TextButton(onClick = { onOpen(it.id) }) { Text("Mở ${it.name}", color = Volt) } }
         }
     }
 }

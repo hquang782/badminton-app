@@ -142,7 +142,7 @@ fun AccountScreen(
         }
 
         SectionHeader(Icons.Outlined.GroupAdd, "Thêm CLB khác")
-        ClubActions(vm)
+        ClubActions(vm, ::whenIdle)
 
         Spacer(Modifier.height(8.dp))
         TextButton(onClick = { picking = true }) { Text("Màu chủ đạo", color = OnSurface) }
