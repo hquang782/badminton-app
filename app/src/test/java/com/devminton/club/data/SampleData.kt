@@ -2,7 +2,7 @@ package com.devminton.club.data
 
 import kotlin.random.Random
 
-/** Demo club so the app has something to show on first launch. */
+/** A realistic club with weeks of matches. */
 object SampleData {
     private val roster = listOf(
         Triple("Nguyễn Tuấn Anh", "Tuấn Smash", 1880),

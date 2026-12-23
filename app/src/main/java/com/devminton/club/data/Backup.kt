@@ -8,7 +8,7 @@ import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
-/** Whole-club export: the only way to move data between phones, as there is no server. */
+/** Whole-club export, for safekeeping outside Firebase. */
 @Serializable
 data class BackupFile(
     val app: String = APP,
