@@ -91,6 +91,9 @@ private enum class FeedFilter(val label: String, val mode: MatchMode?) {
 @Composable
 fun HomeScreen(
     data: ClubData,
+    clubName: String,
+    me: Player?,
+    onAccount: () -> Unit,
     live: LiveUi?,
     onNewMatch: (MatchMode?) -> Unit,
     onResume: () -> Unit,
@@ -124,7 +127,7 @@ fun HomeScreen(
                 contentPadding = PaddingValues(20.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                item { ClubHeader() }
+                item { ClubHeader(clubName, me, onAccount) }
                 if (live != null) item { LiveBanner(data, live, onResume) }
                 item { NewMatchActions(onNewMatch) }
                 item { TodayStats(todayMatches.size, todayMatches.size - yesterdayCount, activeToday.size, data.players.size, topStreak) }
@@ -169,7 +172,7 @@ fun HomeScreen(
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            item { ClubHeader() }
+            item { ClubHeader(clubName, me, onAccount) }
             if (live != null) item { LiveBanner(data, live, onResume) }
             item { NewMatchActions(onNewMatch) }
             item { TodayStats(todayMatches.size, todayMatches.size - yesterdayCount, activeToday.size, data.players.size, topStreak) }
@@ -267,14 +270,15 @@ private fun ShuttleCard(day: ShuttleDay, onChange: (Int) -> Unit, onHistory: () 
 }
 
 @Composable
-private fun ClubHeader() {
+private fun ClubHeader(clubName: String, me: Player?, onAccount: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Image(painterResource(R.drawable.logo), "Devminton", Modifier.size(44.dp))
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text("Devminton Club", style = DmType.headlineSm, color = OnSurface)
+            Text(clubName, style = DmType.headlineSm, color = OnSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text("Quản lý chỉ số  CLB cầu lông", style = DmType.bodySm, color = TextMuted)
         }
+        IconButton(onClick = onAccount) { Avatar(me, size = 40.dp) }
     }
 }
 

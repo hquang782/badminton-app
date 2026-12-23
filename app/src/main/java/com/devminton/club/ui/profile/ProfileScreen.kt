@@ -41,7 +41,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
-import com.devminton.club.ui.members.MemberDialog
+import com.devminton.club.data.cloud.UserProfile
+import com.devminton.club.ui.components.ProfileDialog
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -99,8 +100,10 @@ fun ProfileScreen(
     onBack: (() -> Unit)?,
     onPlayer: (String) -> Unit,
     onChallenge: (String) -> Unit,
-    onEdit: (name: String, nickname: String, style: String, racket: String) -> Unit,
-    /** Null while the member plays in the match in progress, so they can't be deleted. */
+    /** Null unless this is me: everyone edits only their own details. */
+    onEdit: ((UserProfile) -> Unit)?,
+    /** Whether I may remove this member (I own the club and it isn't me). */
+    canDelete: Boolean,
     onDelete: (() -> Unit)?,
 ) {
     val player = data.player(playerId) ?: run {
@@ -117,14 +120,17 @@ fun ProfileScreen(
     var editing by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
 
-    if (editing) MemberDialog(player, onDismiss = { editing = false }, onSave = { a, b, c, d -> onEdit(a, b, c, d); editing = false })
+    if (editing && onEdit != null) {
+        val mine = UserProfile(player.name, player.nickname, player.style, player.racket)
+        ProfileDialog(mine, onDismiss = { editing = false }, onSave = { onEdit(it); editing = false })
+    }
     if (deleting) {
         AlertDialog(
             onDismissRequest = { deleting = false },
             title = { Text(if (onDelete != null) "Xóa ${player.name}?" else "Chưa thể xóa", style = DmType.headlineSm) },
             text = {
                 Text(
-                    if (onDelete != null) "Thành viên sẽ bị xóa khỏi CLB và bảng xếp hạng. Các trận đã đấu vẫn được giữ, tên hiển thị là \"Đã xóa\". Không thể hoàn tác."
+                    if (onDelete != null) "Thành viên sẽ bị xóa khỏi CLB và bảng xếp hạng. Trận cũ vẫn được giữ, nhưng nếu vào lại thì Elo bắt đầu từ 1500."
                     else "${player.shortName} đang thi đấu trong trận chưa kết thúc. Hãy kết thúc hoặc hủy trận trước khi xóa.",
                 )
             },
@@ -150,8 +156,8 @@ fun ProfileScreen(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (onBack != null) IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Quay lại", tint = OnSurface) }
                     Text("Hồ sơ thành viên", style = DmType.headlineSm, color = OnSurface, modifier = Modifier.weight(1f))
-                    IconButton(onClick = { editing = true }) { Icon(Icons.Outlined.Edit, "Sửa thông tin", tint = OnSurface) }
-                    IconButton(onClick = { deleting = true }) { Icon(Icons.Outlined.Delete, "Xóa thành viên", tint = Loss) }
+                    if (onEdit != null) IconButton(onClick = { editing = true }) { Icon(Icons.Outlined.Edit, "Sửa thông tin", tint = OnSurface) }
+                    if (canDelete) IconButton(onClick = { deleting = true }) { Icon(Icons.Outlined.Delete, "Xóa thành viên", tint = Loss) }
                 }
             }
             item(span = fullSpan) {

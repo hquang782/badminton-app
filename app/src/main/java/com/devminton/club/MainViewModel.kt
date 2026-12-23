@@ -5,19 +5,20 @@ import android.net.Uri
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
 import com.devminton.club.data.Backup
-import com.devminton.club.data.BackupFile
 import com.devminton.club.data.ClubData
-import com.devminton.club.data.ClubRepository
 import com.devminton.club.data.MatchConfig
-import com.devminton.club.data.MatchRecord
+import com.devminton.club.data.Player
 import com.devminton.club.data.ScoreState
 import com.devminton.club.ui.theme.Accent
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.UUID
 
@@ -27,10 +28,12 @@ data class LiveUi(
     val undoTeam: Int? = null,
     /** Display team B on top when true ("Đổi sân"). */
     val sidesSwapped: Boolean = false,
+    /** The players as they were at the start: some may leave the club before the match ends. */
+    val roster: List<Player> = emptyList(),
 )
 
 class MainViewModel(app: Application) : AndroidViewModel(app) {
-    private val repo = ClubRepository(app)
+    private val repo = (app as DevmintonApp).club
     val data: StateFlow<ClubData> = repo.data
 
     private val prefs = app.getSharedPreferences("settings", Application.MODE_PRIVATE)
@@ -44,13 +47,19 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         prefs.edit().putInt("accent_argb", accent.primary.toArgb()).apply()
     }
 
+    init {
+        // Another club or another user: the match being scored doesn't belong there.
+        viewModelScope.launch { repo.openKey.drop(1).collect { cancelMatch() } }
+    }
+
     private val history = ArrayDeque<Pair<ScoreState, Int>>()
     private val _live = MutableStateFlow<LiveUi?>(null)
     val live: StateFlow<LiveUi?> = _live.asStateFlow()
 
     fun startMatch(config: MatchConfig) {
         history.clear()
-        _live.value = LiveUi(ScoreState(config))
+        val players = config.teamA + config.teamB
+        _live.value = LiveUi(ScoreState(config), roster = data.value.players.filter { it.id in players })
     }
 
     fun point(team: Int) = _live.update { ui ->
@@ -88,44 +97,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _live.value = null
     }
 
-    /** Saves the finished match and applies Elo; returns the stored record. */
-    fun finishMatch(): MatchRecord? {
-        val ui = _live.value ?: return null
-        if (!ui.state.finished) return null
-        val id = UUID.randomUUID().toString()
-        repo.recordMatch(ui.state.toRecord(id, System.currentTimeMillis()))
+    /** Saves the finished match and applies Elo. */
+    fun finishMatch() {
+        val ui = _live.value ?: return
+        if (!ui.state.finished) return
+        repo.recordMatch(ui.state.toRecord(UUID.randomUUID().toString(), System.currentTimeMillis()), ui.roster)
         cancelMatch()
-        return repo.data.value.matches.lastOrNull { it.id == id }
-    }
-
-    fun addPlayer(name: String, nickname: String, style: String, racket: String) =
-        repo.addPlayer(name, nickname, style, racket)
-
-    fun updatePlayer(id: String, name: String, nickname: String, style: String, racket: String) =
-        repo.updatePlayer(id, name, nickname, style, racket)
-
-    /** Members of the match in progress can't be deleted: scoring still needs their ratings. */
-    fun deletePlayer(id: String) {
-        if (_live.value?.state?.config?.involves(id) != true) repo.deletePlayer(id)
     }
 
     suspend fun exportTo(uri: Uri) = withContext(Dispatchers.IO) {
         val text = Backup.encode(data.value)
         getApplication<Application>().contentResolver.openOutputStream(uri, "wt")!!.use { it.write(text.toByteArray()) }
     }
-
-    /** Reads and validates a backup without applying it, so the user can confirm first. */
-    suspend fun readBackup(uri: Uri): BackupFile = withContext(Dispatchers.IO) {
-        val text = getApplication<Application>().contentResolver.openInputStream(uri)!!.use { it.readBytes().decodeToString() }
-        Backup.decode(text)
-    }
-
-    /** Replaces all club data; a match in progress is dropped since its players may not exist any more. */
-    fun importBackup(file: BackupFile) {
-        cancelMatch()
-        repo.replaceAll(file.data)
-    }
-
-    fun resetSample() = repo.resetToSample()
-    fun clearAll() = repo.clearAll()
 }

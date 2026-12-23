@@ -60,7 +60,23 @@ import com.devminton.club.ui.home.HomeScreen
 import com.devminton.club.ui.leaderboard.LeaderboardScreen
 import com.devminton.club.ui.live.LiveMatchScreen
 import com.devminton.club.ui.members.MembersScreen
-import com.devminton.club.ui.members.backupActions
+import com.devminton.club.ui.members.rememberExporter
+import com.devminton.club.ui.account.AccountScreen
+import com.devminton.club.ui.onboarding.ClubGateScreen
+import com.devminton.club.ui.onboarding.LoadingScreen
+import com.devminton.club.ui.onboarding.LoginScreen
+import com.devminton.club.ui.onboarding.ProfileSetupScreen
+import com.devminton.club.data.withRoster
+import com.devminton.club.data.cloud.ClubInfo
+import com.devminton.club.data.cloud.RootState
+import android.widget.Toast
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
+import androidx.compose.runtime.key
+import androidx.compose.ui.platform.LocalContext
 import com.devminton.club.ui.profile.ProfileScreen
 import com.devminton.club.ui.setup.MatchSetupScreen
 import com.devminton.club.ui.shuttles.ShuttleScreen
@@ -75,6 +91,7 @@ import com.devminton.club.ui.theme.Volt
 
 class MainActivity : ComponentActivity() {
     private val vm: MainViewModel by viewModels()
+    private val accountVm: AccountViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -88,7 +105,7 @@ class MainActivity : ComponentActivity() {
         )
         setContent {
             val accent by vm.accent.collectAsStateWithLifecycle()
-            DevmintonTheme(accent) { App(vm) }
+            DevmintonTheme(accent) { Root(vm, accountVm) }
         }
     }
 }
@@ -100,8 +117,34 @@ private enum class Tab(val route: String, val label: String, val icon: ImageVect
     MEMBERS("members", "Thành viên", Icons.Outlined.Groups),
 }
 
+/** Everything before a club is open; [App] is the club itself. */
 @Composable
-private fun App(vm: MainViewModel) {
+private fun Root(vm: MainViewModel, accountVm: AccountViewModel) {
+    val root by accountVm.root.collectAsStateWithLifecycle()
+    val clubs by accountVm.clubs.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    LaunchedEffect(Unit) { accountVm.messages.collect { Toast.makeText(context, it, Toast.LENGTH_LONG).show() } }
+
+    val club = (root as? RootState.InClub)?.let { r -> clubs.firstOrNull { it.id == r.clubId } }
+    if (club != null) {
+        // A new club starts from its own home screen.
+        key(club.id) { App(vm, accountVm, club) }
+        return
+    }
+    Box(Modifier.fillMaxSize().background(Canvas).safeDrawingPadding()) {
+        when (root) {
+            RootState.SignedOut -> LoginScreen(accountVm)
+            RootState.NeedsProfile -> ProfileSetupScreen(accountVm)
+            RootState.NoClub -> ClubGateScreen(accountVm)
+            RootState.Loading, is RootState.InClub -> LoadingScreen()
+        }
+    }
+}
+
+@Composable
+private fun App(vm: MainViewModel, accountVm: AccountViewModel, club: ClubInfo) {
+    val uid by accountVm.uid.collectAsStateWithLifecycle()
+    val requests by accountVm.requests.collectAsStateWithLifecycle()
     val nav = rememberNavController()
     val data by vm.data.collectAsStateWithLifecycle()
     val live by vm.live.collectAsStateWithLifecycle()
@@ -115,10 +158,10 @@ private fun App(vm: MainViewModel) {
 
     Scaffold(
         containerColor = Canvas,
-        bottomBar = { if (showBar && !tablet) BottomBar(nav, route) },
+        bottomBar = { if (showBar && !tablet) BottomBar(nav, route, requests.size) },
     ) { padding ->
         Row(Modifier.fillMaxSize().padding(bottom = padding.calculateBottomPadding())) {
-            if (showBar && tablet) SideRail(nav, route)
+            if (showBar && tablet) SideRail(nav, route, requests.size)
             NavHost(
                 nav, startDestination = Tab.HOME.route,
                 modifier = Modifier.weight(1f).fillMaxHeight()
@@ -126,7 +169,7 @@ private fun App(vm: MainViewModel) {
             ) {
                 composable(Tab.HOME.route) {
                     HomeScreen(
-                        data, live,
+                        data, club.name, me = uid?.let(data::player), onAccount = { nav.navigate("account") }, live = live,
                         onNewMatch = { mode -> nav.navigate(if (mode == null) Tab.MATCH.route else Tab.MATCH.route + "?m=${mode.name}") },
                         onResume = { nav.navigate("live") },
                         onPlayer = ::openProfile,
@@ -157,7 +200,7 @@ private fun App(vm: MainViewModel) {
                     } else {
                         Column(Modifier.statusBarsPadding()) {
                             LiveMatchScreen(
-                                data, current,
+                                data.withRoster(current.roster), current,
                                 onPoint = vm::point, onUndo = vm::undo,
                                 onToggleServe = vm::toggleServe, onSwapSides = vm::swapSides,
                                 onSwapPartners = vm::swapPartners,
@@ -176,17 +219,23 @@ private fun App(vm: MainViewModel) {
                 }
                 composable(Tab.RANKING.route) { LeaderboardScreen(data, ::openProfile) }
                 composable(Tab.MEMBERS.route) {
-                    val accent by vm.accent.collectAsStateWithLifecycle()
-                    val backup = backupActions(vm, data, live)
+                    val busy by accountVm.busy.collectAsStateWithLifecycle()
                     MembersScreen(
-                        data, ::openProfile, vm::addPlayer, if (BuildConfig.DEBUG) vm::resetSample else null, vm::clearAll, backup.export, backup.import, accent, vm::setAccent,
-                        detail = { id, select -> ProfilePane(vm, nav, data, live, id, onBack = null, onPlayer = select, onDeleted = {}) },
+                        data, ::openProfile, club, requests, busy, accountVm::answer, rememberExporter(vm, data),
+                        detail = { id, select -> ProfilePane(accountVm, club, uid, nav, data, live, id, onBack = null, onPlayer = select, onDeleted = {}) },
+                    )
+                }
+                composable("account") {
+                    val accent by vm.accent.collectAsStateWithLifecycle()
+                    AccountScreen(
+                        accountVm, club, me = uid?.let(data::player), matchInProgress = live != null,
+                        accent, vm::setAccent, onBack = { nav.popBackStack() },
                     )
                 }
                 composable("profile/{id}") { e ->
                     val id = e.arguments?.getString("id").orEmpty()
                     ProfilePane(
-                        vm, nav, data, live, id,
+                        accountVm, club, uid, nav, data, live, id,
                         onBack = { nav.popBackStack() },
                         onPlayer = { if (it != id) openProfile(it) },
                         onDeleted = { nav.popBackStack() },
@@ -199,7 +248,7 @@ private fun App(vm: MainViewModel) {
 
 @Composable
 private fun ProfilePane(
-    vm: MainViewModel, nav: NavHostController, data: ClubData, live: LiveUi?, id: String,
+    vm: AccountViewModel, club: ClubInfo, uid: String?, nav: NavHostController, data: ClubData, live: LiveUi?, id: String,
     onBack: (() -> Unit)?, onPlayer: (String) -> Unit, onDeleted: () -> Unit,
 ) {
     ProfileScreen(
@@ -207,8 +256,9 @@ private fun ProfilePane(
         onBack = onBack,
         onPlayer = onPlayer,
         onChallenge = { nav.navigate(Tab.MATCH.route + "?p=$it") },
-        onEdit = { name, nick, style, racket -> vm.updatePlayer(id, name, nick, style, racket) },
-        onDelete = if (live?.state?.config?.involves(id) == true) null else ({ onDeleted(); vm.deletePlayer(id) }),
+        onEdit = if (id == uid) vm::saveProfile else null,
+        canDelete = club.ownerId == uid && id != uid,
+        onDelete = if (live?.state?.config?.involves(id) == true) null else ({ onDeleted(); vm.removeMember(id) }),
     )
 }
 
@@ -220,10 +270,16 @@ private fun NavHostController.openTab(tab: Tab) = navigate(tab.route) {
 
 private fun Tab.isSelected(route: String?) =
     route?.substringBefore('?') == this.route || (this == Tab.MEMBERS && route?.startsWith("profile") == true) ||
-        (this == Tab.HOME && route == "shuttles")
+        (this == Tab.HOME && (route == "shuttles" || route == "account"))
+
+/** The members tab carries the number of join requests waiting for the owner. */
+@Composable
+private fun TabIcon(tab: Tab, requests: Int) {
+    BadgedBox(badge = { if (tab == Tab.MEMBERS && requests > 0) Badge { Text("$requests") } }) { Icon(tab.icon, tab.label) }
+}
 
 @Composable
-private fun SideRail(nav: NavHostController, route: String?) {
+private fun SideRail(nav: NavHostController, route: String?, requests: Int) {
     Row {
         NavigationRail(
             containerColor = SurfaceLowest,
@@ -237,7 +293,7 @@ private fun SideRail(nav: NavHostController, route: String?) {
                 NavigationRailItem(
                     selected = tab.isSelected(route),
                     onClick = { nav.openTab(tab) },
-                    icon = { Icon(tab.icon, tab.label) },
+                    icon = { TabIcon(tab, requests) },
                     label = { Text(tab.label, style = DmType.bodySm, maxLines = 1) },
                     colors = NavigationRailItemDefaults.colors(
                         selectedIconColor = OnVolt, indicatorColor = Volt,
@@ -253,7 +309,7 @@ private fun SideRail(nav: NavHostController, route: String?) {
 }
 
 @Composable
-private fun BottomBar(nav: NavHostController, route: String?) {
+private fun BottomBar(nav: NavHostController, route: String?, requests: Int) {
     val fontScale = LocalDensity.current.fontScale
     Column {
         HorizontalDivider(color = Stroke)
@@ -262,7 +318,7 @@ private fun BottomBar(nav: NavHostController, route: String?) {
                 NavigationBarItem(
                     selected = tab.isSelected(route),
                     onClick = { nav.openTab(tab) },
-                    icon = { Icon(tab.icon, tab.label) },
+                    icon = { TabIcon(tab, requests) },
                     // Single line: four labels share a phone's width, so their growth is capped at 115% font scale.
                     label = { Text(tab.label, style = DmType.bodySm.copy(fontSize = 12.sp * (minOf(fontScale, 1.15f) / fontScale)), maxLines = 1, softWrap = false) },
                     colors = NavigationBarItemDefaults.colors(

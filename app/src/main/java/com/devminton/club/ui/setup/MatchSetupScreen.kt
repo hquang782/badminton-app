@@ -98,14 +98,16 @@ fun MatchSetupScreen(
     LaunchedEffect(data) { slots.indices.forEach { if (slots[it]?.let(data::player) == null) slots[it] = null } }
 
     val usedSlots = if (mode == MatchMode.SINGLES) listOf(0, 2) else listOf(0, 1, 2, 3)
-    val ready = usedSlots.all { slots[it] != null }
     fun toggle(id: String) {
         val at = slots.indexOf(id)
         if (at >= 0) { slots[at] = null; return }
         usedSlots.firstOrNull { slots[it] == null }?.let { slots[it] = id }
     }
-    val teamA = usedSlots.filter { it < 2 }.mapNotNull { slots[it] }
-    val teamB = usedSlots.filter { it >= 2 }.mapNotNull { slots[it] }
+    // Someone may have left the club since being picked, before the cleanup above has run.
+    fun team(side: List<Int>) = side.mapNotNull { slots[it] }.filter { data.player(it) != null }
+    val teamA = team(usedSlots.filter { it < 2 })
+    val teamB = team(usedSlots.filter { it >= 2 })
+    val ready = teamA.size + teamB.size == usedSlots.size
 
     val players = data.players.sortedByDescending { it.rating(mode) }
     val onMode: (MatchMode) -> Unit = {

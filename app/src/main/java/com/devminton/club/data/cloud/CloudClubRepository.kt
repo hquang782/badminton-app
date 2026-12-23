@@ -45,6 +45,10 @@ class CloudClubRepository(
     private val _notices = MutableSharedFlow<String>(extraBufferCapacity = 8)
     val notices: SharedFlow<String> = _notices.asSharedFlow()
 
+    /** Changes whenever another club, or the same one as another user, is open. */
+    private val _openKey = MutableStateFlow<String?>(null)
+    val openKey: StateFlow<String?> = _openKey.asStateFlow()
+
     private var open: Open? = null
     private var listeners = emptyList<ListenerRegistration>()
     private var pushedProfile: UserProfile? = null
@@ -55,6 +59,7 @@ class CloudClubRepository(
         val next = if (club == null || uid == null) null else Open(club.id, uid, club.ownerId == uid)
         if (next == open) return
         open = next
+        _openKey.value = next?.let { "${it.clubId}/${it.uid}" }
         pushedProfile = null
         _data.value = ClubData()
         _requests.value = emptyList()
