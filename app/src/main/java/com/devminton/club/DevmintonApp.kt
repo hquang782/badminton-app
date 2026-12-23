@@ -2,6 +2,8 @@ package com.devminton.club
 
 import android.app.Application
 import com.devminton.club.data.cloud.AccountRepository
+import com.devminton.club.data.cloud.CloudClubRepository
+import com.devminton.club.data.cloud.UnsentMatches
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestoreSettings
@@ -11,6 +13,7 @@ import com.google.firebase.firestore.persistentCacheSettings
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import java.io.File
 
 class DevmintonApp : Application() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -29,6 +32,9 @@ class DevmintonApp : Application() {
     }
 
     val account by lazy { AccountRepository(auth, db, scope) }
+    val club by lazy {
+        CloudClubRepository(db, UnsentMatches(File(filesDir, "unsent-matches.json")), scope, currentUid = { account.uid.value })
+    }
 
     private companion object {
         /** The computer's emulator, reached through `adb reverse`. */
