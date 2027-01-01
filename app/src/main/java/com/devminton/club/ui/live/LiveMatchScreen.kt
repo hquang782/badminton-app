@@ -48,6 +48,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
@@ -71,12 +72,13 @@ import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.devminton.club.LiveUi
+import com.devminton.club.data.LiveMatch
 import com.devminton.club.data.ClubData
 import com.devminton.club.data.Elo
 import com.devminton.club.data.MatchMode
@@ -103,7 +105,7 @@ import kotlinx.coroutines.delay
 @Composable
 fun LiveMatchScreen(
     data: ClubData,
-    live: LiveUi,
+    live: LiveMatch,
     onPoint: (Int) -> Unit,
     onUndo: () -> Unit,
     onToggleServe: () -> Unit,
@@ -120,6 +122,12 @@ fun LiveMatchScreen(
     LaunchedEffect(Unit) { while (true) { now = System.currentTimeMillis(); delay(1000) } }
     LaunchedEffect(timeout > 0) { while (timeout > 0) { delay(1000); timeout-- } }
     BackHandler(onBack = onBack)
+    // Rallies outlast the screen timeout; once the match is over the phone may sleep again.
+    val view = LocalView.current
+    DisposableEffect(view, s.finished) {
+        view.keepScreenOn = !s.finished
+        onDispose { view.keepScreenOn = false }
+    }
 
     // First entry is drawn on the far half of the court, second on the near half.
     val order = if (live.sidesSwapped) listOf(1, 0) else listOf(0, 1)

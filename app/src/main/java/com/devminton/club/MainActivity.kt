@@ -16,6 +16,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.devminton.club.data.ClubData
+import com.devminton.club.data.LiveMatch
 import com.devminton.club.ui.components.TABLET_MIN_SW_DP
 import com.devminton.club.ui.components.isTablet
 import androidx.activity.ComponentActivity
@@ -268,7 +269,7 @@ private fun App(vm: MainViewModel, accountVm: AccountViewModel, club: ClubInfo) 
 
 @Composable
 private fun ProfilePane(
-    vm: AccountViewModel, club: ClubInfo, uid: String?, nav: NavHostController, data: ClubData, live: LiveUi?, id: String,
+    vm: AccountViewModel, club: ClubInfo, uid: String?, nav: NavHostController, data: ClubData, live: LiveMatch?, id: String,
     onBack: (() -> Unit)?, onPlayer: (String) -> Unit, onDeleted: () -> Unit,
 ) {
     ProfileScreen(

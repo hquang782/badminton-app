@@ -31,6 +31,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Shuffle
 import androidx.compose.material.icons.outlined.SportsTennis
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -52,7 +53,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.devminton.club.LiveUi
+import com.devminton.club.data.LiveMatch
 import com.devminton.club.data.ClubData
 import com.devminton.club.data.Elo
 import com.devminton.club.data.MatchConfig
@@ -65,12 +66,14 @@ import com.devminton.club.ui.components.MonoChip
 import com.devminton.club.ui.components.Segmented
 import com.devminton.club.ui.components.percent
 import com.devminton.club.ui.theme.Canvas
+import com.devminton.club.ui.theme.CourtOrange
 import com.devminton.club.ui.theme.Cyan
 import com.devminton.club.ui.theme.DmType
 import com.devminton.club.ui.theme.OnSurface
 import com.devminton.club.ui.theme.OnVolt
 import com.devminton.club.ui.theme.Stroke
 import com.devminton.club.ui.theme.SurfaceContainer
+import com.devminton.club.ui.theme.SurfaceHigh
 import com.devminton.club.ui.theme.SurfaceLow
 import com.devminton.club.ui.theme.TextMuted
 import com.devminton.club.ui.theme.Volt
@@ -78,7 +81,7 @@ import com.devminton.club.ui.theme.Volt
 @Composable
 fun MatchSetupScreen(
     data: ClubData,
-    live: LiveUi?,
+    live: LiveMatch?,
     preselect: String?,
     initialMode: MatchMode? = null,
     onResume: () -> Unit,
@@ -122,6 +125,26 @@ fun MatchSetupScreen(
         onStart(MatchConfig(mode, kind, court, teamA, teamB, bestOf, points))
         for (i in slots.indices) slots[i] = null
     }
+    // Only one match is kept at a time, so starting another throws the current one out.
+    var confirmReplace by remember { mutableStateOf(false) }
+    val onStartClick = { if (live != null) confirmReplace = true else start() }
+    if (confirmReplace && live != null) {
+        AlertDialog(
+            onDismissRequest = { confirmReplace = false },
+            title = { Text("Bỏ trận hiện tại?") },
+            text = {
+                Text(
+                    if (live.state.finished) "Trận trước đã đánh xong nhưng chưa lưu. Bắt đầu trận mới sẽ xóa kết quả đó."
+                    else "Đang có trận chưa đánh xong. Bắt đầu trận mới sẽ xóa tỉ số của trận đó."
+                )
+            },
+            confirmButton = {
+                TextButton(enabled = ready, onClick = { confirmReplace = false; start() }) { Text("Bỏ và bắt đầu trận mới", color = CourtOrange) }
+            },
+            dismissButton = { TextButton(onClick = { confirmReplace = false; onResume() }) { Text("Mở trận hiện tại") } },
+            containerColor = SurfaceHigh,
+        )
+    }
 
     if (isWide()) {
         Row(Modifier.fillMaxSize()) {
@@ -135,7 +158,7 @@ fun MatchSetupScreen(
                     Options(mode, onMode, kind, { kind = it }, bestOf, { bestOf = it }, points, { points = it }, court, { court = it })
                     Teams(data, teamA, teamB, ready, kind, mode)
                 }
-                StartButton(ready, start)
+                StartButton(ready, onStartClick)
             }
             VerticalDivider(color = Stroke)
             Column(Modifier.weight(0.62f).fillMaxHeight().background(SurfaceContainer).padding(start = 20.dp, end = 20.dp, top = 12.dp)) {
@@ -168,7 +191,7 @@ fun MatchSetupScreen(
             items(players, key = { it.id }) { p -> PlayerRow(p, slots.indexOf(p.id), mode) { toggle(p.id) } }
         }
         // Pinned so it stays reachable however long the roster is.
-        StartButton(ready, start)
+        StartButton(ready, onStartClick)
     }
 }
 
@@ -181,7 +204,7 @@ private fun Title() {
 }
 
 @Composable
-private fun LiveCard(data: ClubData, live: LiveUi, onResume: () -> Unit) {
+private fun LiveCard(data: ClubData, live: LiveMatch, onResume: () -> Unit) {
     DmCard(Modifier.fillMaxWidth(), border = Volt.copy(alpha = 0.5f), onClick = onResume) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {

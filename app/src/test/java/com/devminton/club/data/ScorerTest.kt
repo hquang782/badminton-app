@@ -84,6 +84,12 @@ class ScorerTest {
         assertEquals(gain, d.matches.single().eloDelta["x"])
     }
 
+    @Test fun clockSetBackMidMatchStillEndsAfterItStarted() {
+        val match = singles.copy(startedAt = 1_000)
+        assertEquals(500L, match.toRecord("m", endedAt = 500).startedAt)
+        assertEquals(1_000L, match.toRecord("m", endedAt = 2_000).startedAt)
+    }
+
     @Test fun friendlyDoesNotChangeElo() {
         val p = listOf(Player("x", "X", joinedAt = 0), Player("y", "Y", joinedAt = 0))
         val m = MatchRecord("m", MatchMode.SINGLES, MatchKind.FRIENDLY, 1, listOf("x"), listOf("y"),
