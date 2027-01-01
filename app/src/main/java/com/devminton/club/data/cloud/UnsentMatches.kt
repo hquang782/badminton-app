@@ -2,6 +2,7 @@ package com.devminton.club.data.cloud
 
 import com.devminton.club.data.EloChange
 import com.devminton.club.data.MatchRecord
+import com.devminton.club.data.writeAtomically
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
@@ -40,8 +41,6 @@ class UnsentMatches(private val file: File) {
 
     private fun save(next: List<UnsentMatch>) {
         items = next
-        val tmp = File(file.parentFile, "${file.name}.tmp")
-        tmp.writeText(json.encodeToString(serializer, next))
-        tmp.renameTo(file)
+        file.writeAtomically(json.encodeToString(serializer, next))
     }
 }

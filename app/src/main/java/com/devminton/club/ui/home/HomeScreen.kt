@@ -57,7 +57,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.devminton.club.LiveUi
+import com.devminton.club.data.LiveMatch
 import com.devminton.club.R
 import com.devminton.club.data.ClubData
 import com.devminton.club.data.MatchMode
@@ -98,7 +98,7 @@ fun HomeScreen(
     invite: ClubInfo?,
     me: Player?,
     onAccount: () -> Unit,
-    live: LiveUi?,
+    live: LiveMatch?,
     onNewMatch: (MatchMode?) -> Unit,
     onResume: () -> Unit,
     onPlayer: (String) -> Unit,
@@ -289,7 +289,7 @@ private fun ClubHeader(clubName: String, me: Player?, onAccount: () -> Unit) {
 }
 
 @Composable
-private fun LiveBanner(data: ClubData, live: LiveUi, onResume: () -> Unit) {
+private fun LiveBanner(data: ClubData, live: LiveMatch, onResume: () -> Unit) {
     val s = live.state
     Column(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(AccentWash)

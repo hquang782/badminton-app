@@ -4,7 +4,10 @@
 
 1. Vào https://console.firebase.google.com, tạo project (gói Spark miễn phí là đủ).
 2. Thêm app Android với package `com.devminton.club`.
-3. Lấy SHA-1 của khóa ký và thêm vào app đó. Bản release đang ký bằng khóa debug, nên mỗi máy build có một SHA-1 riêng, máy nào build cũng phải thêm:
+3. Thêm SHA-1 của khóa ký vào app đó. SHA-1 theo khóa, không theo điện thoại, nên mỗi khóa chỉ thêm một lần.
+
+   - **Bản release** ký bằng khóa chung của dự án. Chép file khóa `.jks` và `keystore.properties` (không có trong git) từ người giữ khóa, đặt `keystore.properties` ở thư mục gốc và sửa `storeFile` cho đúng đường dẫn. Thiếu file này thì bản release không được ký.
+   - **Bản debug** ký bằng khóa riêng của từng máy tính. Muốn đăng nhập Google trên bản debug thì thêm SHA-1 của máy đó:
 
    ```
    keytool -list -v -keystore ~/.android/debug.keystore -alias androiddebugkey -storepass android | grep SHA1

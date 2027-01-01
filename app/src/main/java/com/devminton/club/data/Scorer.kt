@@ -1,5 +1,8 @@
 package com.devminton.club.data
 
+import kotlinx.serialization.Serializable
+
+@Serializable
 data class MatchConfig(
     val mode: MatchMode,
     val kind: MatchKind,
@@ -26,6 +29,7 @@ data class MatchConfig(
  * on an even score and from the left on an odd score; in doubles the serving
  * pair swaps courts only when they win a rally on their own serve.
  */
+@Serializable
 data class ScoreState(
     val config: MatchConfig,
     val completed: List<GameScore> = emptyList(),
@@ -99,9 +103,10 @@ data class ScoreState(
     private fun gameOver(x: Int, y: Int) =
         (maxOf(x, y) >= config.points && kotlin.math.abs(x - y) >= 2) || maxOf(x, y) == config.pointCap
 
+    /** The start is capped at [endedAt]: the phone's clock may be set back mid-match, and the server refuses a match ending before it began. */
     fun toRecord(id: String, endedAt: Long) = MatchRecord(
         id = id, mode = config.mode, kind = config.kind, court = config.court,
         teamA = config.teamA, teamB = config.teamB, games = completed,
-        startedAt = startedAt, endedAt = endedAt,
+        startedAt = minOf(startedAt, endedAt), endedAt = endedAt,
     )
 }
